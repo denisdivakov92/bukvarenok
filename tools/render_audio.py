@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "web", "audio")
 os.makedirs(OUT, exist_ok=True)
 
-SPEAKER = os.environ.get("BUKVA_SPEAKER", "baya")      # молодой женский
+SPEAKER = os.environ.get("BUKVA_SPEAKER", "kseniya")   # выбор Дениса: молодой женский (детский)
 PITCH = float(os.environ.get("BUKVA_PITCH", "1.18"))   # выше тон = «детский»
 SR = 24000
 VOWELS = set("аоуыиэяёюе")

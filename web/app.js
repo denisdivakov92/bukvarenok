@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.13";
+const VERSION = "0.14";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -229,37 +229,37 @@ function startScreen() {
   };
 }
 
-/* -------- Выбор уровня родителем -------- */
-function chapterStartIndex(ch) { return CUR.lessons.findIndex((l) => l.chapter === ch); }
+/* -------- Выбор уровня родителем: открывает разделы 1..level -------- */
 function levelScreen() {
   LESSON = null; currentRepeat = null;
   clear(); hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden");
   stageEl.appendChild(el("div", null, `<div style="font-size:64px">🦉</div>`));
-  stageEl.appendChild(el("div", "title", "С чего начать?"));
-  stageEl.appendChild(el("div", "example-cap", "Выбор для взрослого"));
+  stageEl.appendChild(el("div", "title", "Уровень ребёнка"));
+  stageEl.appendChild(el("div", "example-cap", "Выбор для взрослого — откроет нужные разделы"));
   const list = el("div", "path");
-  [["Не знает буквы", "🔤", 1], ["Знает буквы", "🧩", 2], ["Читает по слогам", "📖", 3]].forEach(([t, ic, ch]) => {
+  [["Не знает буквы", "🔤", 1, "только «Буквы»"],
+   ["Знает буквы", "🧩", 2, "«Буквы» и «Слоги»"],
+   ["Читает по слогам", "📖", 3, "все разделы"]].forEach(([t, ic, ch, sub]) => {
     const n = el("div", "node open");
     n.appendChild(el("div", "node-icon", ic));
-    n.appendChild(el("div", "node-title", t));
-    n.onclick = () => setLevel(chapterStartIndex(ch));
+    const col = el("div", "node-col");
+    col.appendChild(el("div", "node-title", t));
+    col.appendChild(el("div", "node-sub", sub));
+    n.appendChild(col);
+    n.onclick = () => setLevel(ch);
     list.appendChild(n);
   });
   stageEl.appendChild(list);
-  speak("С чего начнём? Выбери уровень.");
+  speak("Выбери уровень ребёнка.");
 }
-function setLevel(startIndex) {
-  PROGRESS.startIndex = Math.max(0, startIndex);
+function setLevel(ch) {
+  PROGRESS.level = ch;              // открыты разделы с 1 по ch включительно
   PROGRESS.placementDone = true;
-  CUR.lessons.forEach((l, i) => { if (i < PROGRESS.startIndex) PROGRESS.done[l.id] = true; });
   saveProgress(); home();
 }
+function currentLevel() { return PROGRESS.level || 3; }
 
 /* ------------------------------------------------- Главное меню ---- */
-function lessonUnlocked(idx) {
-  const s = PROGRESS.startIndex || 0;
-  return idx <= s || !!PROGRESS.done[CUR.lessons[idx - 1].id];
-}
 // Главное меню — 3 карточки-раздела.
 function home() {
   LESSON = null; currentRepeat = null;
@@ -278,13 +278,14 @@ function home() {
   Object.keys(chapters).forEach((ch) => {
     const list = CUR.lessons.filter((l) => String(l.chapter) === String(ch));
     const done = list.filter((l) => PROGRESS.done[l.id]).length;
-    const node = el("div", "node open");
-    node.appendChild(el("div", "node-icon", icons[ch] || "📚"));
+    const locked = Number(ch) > currentLevel();
+    const node = el("div", "node " + (locked ? "locked" : "open"));
+    node.appendChild(el("div", "node-icon", locked ? "🔒" : (icons[ch] || "📚")));
     const col = el("div", "node-col");
     col.appendChild(el("div", "node-title", chapters[ch]));
-    col.appendChild(el("div", "node-sub", done + " из " + list.length + " пройдено"));
+    col.appendChild(el("div", "node-sub", locked ? "открой в «Уровень»" : (done + " из " + list.length + " пройдено")));
     node.appendChild(col);
-    node.onclick = () => sectionScreen(ch);
+    node.onclick = () => { if (locked) { node.classList.add("shake"); setTimeout(() => node.classList.remove("shake"), 450); } else sectionScreen(ch); };
     grid.appendChild(node);
   });
   stageEl.appendChild(grid);
@@ -301,7 +302,7 @@ function sectionScreen(ch) {
   CUR.lessons.forEach((les, idx) => {
     if (String(les.chapter) !== String(ch)) return;
     const done = !!PROGRESS.done[les.id];
-    const open = lessonUnlocked(idx);
+    const open = Number(ch) <= currentLevel();   // раздел открыт целиком, если в пределах уровня
     let cls = done ? "done" : open ? "open" : "locked";
     if (open && !done && !curMarked) { cls += " current"; curMarked = true; }
     const node = el("div", "node " + cls);
