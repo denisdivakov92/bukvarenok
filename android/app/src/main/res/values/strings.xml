@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Букварёнок</string>
+    <string name="title_activity_main">Букварёнок</string>
+    <string name="package_name">com.denis.bukvarenok</string>
+    <string name="custom_url_scheme">com.denis.bukvarenok</string>
+</resources>

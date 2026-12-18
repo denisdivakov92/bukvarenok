@@ -1,0 +1,55 @@
+name: build-windows
+
+# Собирает Windows .exe Букварёнка на облачном Windows-раннере и выкладывает
+# готовый бандл как артефакт. Так .exe можно получить без своей Windows-машины:
+# запусти вкладку Actions → этот workflow → скачай артефакт Bukvarenok-windows.
+on:
+  workflow_dispatch:
+    inputs:
+      whisper_model:
+        description: "Модель Whisper в бандл (small быстрее, medium точнее по-русски)"
+        default: "small"
+        type: choice
+        options: ["small", "medium"]
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Fetch heavy assets (whisper model + ffmpeg.exe)
+        env:
+          BUKVA_WHISPER_MODEL: ${{ github.event.inputs.whisper_model || 'small' }}
+        run: python packaging/fetch_bundle.py --ffmpeg
+
+      - name: Build .exe
+        run: python -m PyInstaller packaging/bukvarenok.spec --noconfirm --clean
+
+      - name: Self-test bundle
+        run: |
+          .\dist\Bukvarenok\Bukvarenok.exe --selftest
+          Start-Sleep -Seconds 2
+          $res = Get-Content .\dist\Bukvarenok\selftest-result.txt
+          Write-Host "selftest: $res"
+          if ($res -notmatch '^OK') { exit 1 }
+
+      - name: Zip
+        run: Compress-Archive -Path dist\Bukvarenok\* -DestinationPath Bukvarenok-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bukvarenok-windows
+          path: Bukvarenok-windows.zip
+          retention-days: 14

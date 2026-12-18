@@ -1,0 +1,25 @@
+# окружение и сборка (Python/Windows)
+.venv/
+build/
+dist/
+*.spec.bak
+packaging/_bundle/
+models/
+
+# Node / Capacitor
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/   # регенерируется `cap sync` в CI
+android/app/src/main/assets/capacitor.config.json
+
+# тяжёлые ресурсы Piper — тянутся packaging/fetch_bundle.py (нужны для Windows-сборки)
+assets/voices/
+
+# прочее
+__pycache__/
+*.pyc
+selftest-result.txt
+assets/audio/

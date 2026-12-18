@@ -1,0 +1,8 @@
+{
+  "appId": "com.denis.bukvarenok",
+  "appName": "Букварёнок",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": true
+  }
+}

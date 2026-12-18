@@ -1,0 +1,8 @@
+# Букварёнок — зависимости (dev и сборка). Та же база, что в стеке Dios.
+flask
+numpy
+faster-whisper==1.2.1
+piper-tts
+pywebview
+# сборка .exe
+pyinstaller
