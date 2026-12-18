@@ -7,22 +7,17 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Верхняя панель: маскот + звёзды -->
   <header id="hud" class="hidden">
     <div id="mascot" class="mascot">🦉</div>
+    <div id="progress-wrap"><div id="progress-bar"></div></div>
     <div id="stars" class="stars"><span class="star-icon">⭐</span><span id="star-count">0</span></div>
-    <button id="btn-repeat" class="icon-btn repeat" title="Повторить">🔁</button>
+    <button id="btn-repeat" class="icon-btn repeat hidden" title="Повторить">🔁</button>
   </header>
 
   <main id="stage"></main>
 
-  <!-- Слой конфетти/награды -->
   <div id="celebrate" class="celebrate hidden"></div>
-
-  <!-- Подсказка повернуть телефон (приложение рассчитано на альбомную) -->
   <div id="rotate"><div class="rot-emoji">🔄</div><div>Поверни телефон</div></div>
-
-  <!-- Единый аудио-элемент для озвучки -->
   <audio id="player"></audio>
 
   <script src="app.js"></script>

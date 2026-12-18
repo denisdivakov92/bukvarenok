@@ -1,7 +1,7 @@
 :root {
   --bg1: #7ad7f0; --bg2: #a6e3a1; --card: #fffdf6;
   --ink: #2b2b40; --accent: #ff7aa2; --accent2: #ffd166;
-  --good: #4ec16e; --vowel: #ff6b6b; --cons: #4d96ff;
+  --good: #4ec16e; --vowel: #ff6b6b; --cons: #4d96ff; --lock: #b9c2cc;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -14,121 +14,103 @@ html, body {
 
 /* ---- HUD ---- */
 #hud {
-  position: fixed; top: 0; left: 0; right: 0; height: 84px;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 20px; z-index: 5;
+  position: fixed; top: 0; left: 0; right: 0; height: 74px; z-index: 5;
+  display: flex; align-items: center; gap: 14px; padding: 0 18px;
 }
-.mascot { font-size: 56px; animation: bob 2.2s ease-in-out infinite; cursor: pointer; }
-@keyframes bob { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-10px) } }
-.stars {
-  display: flex; align-items: center; gap: 8px;
-  background: #fff; border-radius: 40px; padding: 8px 20px;
-  font-size: 34px; font-weight: bold; box-shadow: 0 4px 0 rgba(0,0,0,.12);
-}
-.star-icon { filter: drop-shadow(0 0 4px #ffd166); }
-.icon-btn {
-  border: none; border-radius: 50%; width: 64px; height: 64px;
-  font-size: 32px; cursor: pointer; background: #fff;
-  box-shadow: 0 5px 0 rgba(0,0,0,.15); transition: transform .08s;
-}
+.mascot { font-size: 46px; animation: bob 2.2s ease-in-out infinite; cursor: pointer; }
+@keyframes bob { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-8px) } }
+#progress-wrap { flex: 1; height: 20px; background: #ffffff66; border-radius: 20px; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,.12); }
+#progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent2), var(--good)); border-radius: 20px; transition: width .6s ease; }
+.stars { display: flex; align-items: center; gap: 6px; background: #fff; border-radius: 30px; padding: 6px 16px; font-size: 26px; font-weight: bold; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+.icon-btn { border: none; border-radius: 50%; width: 54px; height: 54px; font-size: 28px; cursor: pointer; background: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.15); transition: transform .08s; }
 .icon-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.15); }
 
 /* ---- Сцена ---- */
 #stage {
-  position: absolute; inset: 0; top: 0;
+  position: absolute; inset: 74px 0 0 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 28px; padding: 100px 24px 40px; text-align: center;
+  gap: 24px; padding: 20px 24px 36px; text-align: center; overflow-y: auto;
 }
-.title { font-size: clamp(22px, 4vw, 40px); margin: 0; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.title { font-size: clamp(20px, 3.4vw, 36px); margin: 0; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.2); }
 
-/* Большая круглая кнопка "играть" */
-.play-big {
-  width: 200px; height: 200px; border-radius: 50%; border: none; cursor: pointer;
-  background: radial-gradient(circle at 35% 30%, #8affc1, var(--good));
-  font-size: 90px; color: #fff; box-shadow: 0 12px 0 #2e9e4e;
-  animation: pulse 1.6s ease-in-out infinite;
-}
+/* ---- Главное меню: путь уроков ---- */
+.path { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 560px; margin: auto; }
+.stage-label { align-self: stretch; text-align: center; color: #fff; font-size: 20px; font-weight: bold; margin-top: 8px; text-shadow: 0 2px 5px rgba(0,0,0,.25); }
+.node { display: flex; align-items: center; gap: 16px; background: var(--card); border-radius: 24px; padding: 12px 22px; width: 86%; cursor: pointer; box-shadow: 0 8px 0 rgba(0,0,0,.14); transition: transform .1s; }
+.node:active { transform: translateY(5px); box-shadow: 0 3px 0 rgba(0,0,0,.14); }
+.node-icon { font-size: 42px; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #fff3cf; flex: none; }
+.node-title { font-size: 24px; font-weight: bold; }
+.node.done .node-icon { background: #d8ffdf; }
+.node.open { outline: 4px solid var(--accent2); }
+.node.locked { opacity: .55; cursor: default; box-shadow: 0 6px 0 rgba(0,0,0,.1); }
+.node.locked .node-icon { background: #e7ecf1; }
+.shake { animation: shake .4s; }
+
+/* ---- Кнопка играть ---- */
+.play-big { width: 170px; height: 170px; border-radius: 50%; border: none; cursor: pointer; background: radial-gradient(circle at 35% 30%, #8affc1, var(--good)); font-size: 76px; color: #fff; box-shadow: 0 12px 0 #2e9e4e; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%,100%{ transform: scale(1) } 50%{ transform: scale(1.06) } }
 .play-big:active { transform: translateY(6px) scale(1); box-shadow: 0 6px 0 #2e9e4e; }
 
-/* Карточка буквы/слога */
-.card-row { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
-.letter-card {
-  background: var(--card); border-radius: 28px; cursor: pointer;
-  min-width: 120px; min-height: 150px; padding: 18px 26px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-size: clamp(60px, 12vw, 120px); font-weight: bold;
-  box-shadow: 0 10px 0 rgba(0,0,0,.14); transition: transform .1s;
-}
-.letter-card .emoji { font-size: 44px; }
+/* ---- Карточка буквы ---- */
+.card-row { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+.letter-card { background: var(--card); border-radius: 26px; cursor: pointer; min-width: 110px; min-height: 130px; padding: 16px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(54px, 11vw, 110px); font-weight: bold; box-shadow: 0 10px 0 rgba(0,0,0,.14); transition: transform .1s; }
+.letter-card .emoji { font-size: 40px; }
 .letter-card:active { transform: translateY(6px); box-shadow: 0 4px 0 rgba(0,0,0,.14); }
-.letter-card.vowel { color: var(--vowel); }
-.letter-card.cons  { color: var(--cons); }
+.letter-card.vowel { color: var(--vowel); } .letter-card.cons { color: var(--cons); }
 .letter-card.right { animation: correct .6s; background: #d8ffdf; }
 .letter-card.wrong { animation: shake .4s; }
 @keyframes correct { 0%{transform:scale(1)} 50%{transform:scale(1.18)} 100%{transform:scale(1)} }
 @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-10px)} 75%{transform:translateX(10px)} }
 
-/* Слияние слога */
+/* ---- Слог ---- */
 .merge { display: flex; align-items: center; justify-content: center; gap: 6px; }
-.merge .glyph { font-size: clamp(70px,16vw,150px); font-weight: bold; }
-.merge .glyph.c { color: var(--cons); }
-.merge .glyph.v { color: var(--vowel); }
-.merge .arrow { font-size: 50px; color:#fff; }
+.merge .glyph { font-size: clamp(64px,15vw,140px); font-weight: bold; }
+.merge .glyph.c { color: var(--cons); } .merge .glyph.v { color: var(--vowel); }
+.merge .arrow { font-size: 46px; color: #fff; }
 .merged .glyph { animation: slide .8s ease forwards; }
-@keyframes slide { from{ letter-spacing: 30px } to{ letter-spacing: 0 } }
+@keyframes slide { from{ letter-spacing: 26px } to{ letter-spacing: 0 } }
 
-/* Слово по слогам */
-.word { display: flex; gap: 14px; font-size: clamp(50px,12vw,110px); font-weight: bold; }
-.word .syl { background: var(--card); border-radius: 20px; padding: 6px 22px; box-shadow: 0 8px 0 rgba(0,0,0,.12); }
+/* ---- Слово ---- */
+.word { display: flex; gap: 12px; font-size: clamp(46px,11vw,100px); font-weight: bold; }
+.word .syl { background: var(--card); border-radius: 18px; padding: 4px 20px; box-shadow: 0 8px 0 rgba(0,0,0,.12); }
 .word .syl:nth-child(odd){ color: var(--cons); } .word .syl:nth-child(even){ color: var(--accent); }
 
-/* Нижние кнопки действий */
-.actions { display: flex; gap: 22px; align-items: center; }
-.big-action {
-  border: none; border-radius: 28px; cursor: pointer; padding: 18px 30px;
-  font-size: 40px; background: #fff; box-shadow: 0 8px 0 rgba(0,0,0,.15); transition: transform .08s;
-}
+/* ---- Стадия 2: беглость ---- */
+.fluency { background: var(--card); border-radius: 22px; padding: 18px 26px; box-shadow: 0 8px 0 rgba(0,0,0,.12); font-size: clamp(34px, 7vw, 68px); font-weight: bold; line-height: 1.5; max-width: 94%; }
+.f-word { white-space: nowrap; } .f-space { display: inline-block; width: 0.5em; }
+.f-syl { color: var(--ink); } .f-syl.stress { color: var(--accent); }
+.bar { color: var(--cons); margin: 0 1px; font-weight: 400; }
+
+/* ---- Нижние кнопки ---- */
+.actions { display: flex; gap: 20px; align-items: center; }
+.big-action { border: none; border-radius: 26px; cursor: pointer; padding: 16px 28px; font-size: 38px; background: #fff; box-shadow: 0 8px 0 rgba(0,0,0,.15); transition: transform .08s; }
 .big-action:active { transform: translateY(5px); box-shadow: 0 3px 0 rgba(0,0,0,.15); }
 .big-action.mic.recording { background: #ffd0d8; animation: rec 1s infinite; }
 @keyframes rec { 0%,100%{ box-shadow: 0 8px 0 rgba(0,0,0,.15) } 50%{ box-shadow: 0 8px 0 #ff2d55, 0 0 0 8px #ff6b8133 } }
 .big-action.next { background: var(--accent2); }
 
-/* Награда / конфетти */
+/* ---- Награда ---- */
 .celebrate { position: fixed; inset: 0; pointer-events: none; z-index: 20; overflow: hidden; }
 .confetti { position: absolute; top: -20px; width: 14px; height: 14px; border-radius: 3px; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
-.big-reward {
-  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 160px; z-index: 21; pointer-events: none; animation: pop .8s ease;
-}
+.big-reward { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 150px; z-index: 21; pointer-events: none; animation: pop .8s ease; }
 @keyframes pop { 0%{ transform: scale(0); opacity:0 } 60%{ transform: scale(1.3) } 100%{ transform: scale(1); opacity:1 } }
 
-/* ---- Ориентация: приложение альбомное ---- */
+/* ---- Ориентация ---- */
 #rotate { display: none; }
 @media (orientation: portrait) {
-  #rotate {
-    display: flex; position: fixed; inset: 0; z-index: 100;
-    flex-direction: column; align-items: center; justify-content: center; gap: 20px;
-    background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: #fff;
-    font-size: 32px; text-align: center;
-  }
-  .rot-emoji { font-size: 90px; animation: spin 2s ease-in-out infinite; }
+  #rotate { display: flex; position: fixed; inset: 0; z-index: 100; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: #fff; font-size: 30px; text-align: center; }
+  .rot-emoji { font-size: 84px; animation: spin 2s ease-in-out infinite; }
   @keyframes spin { 0%,100%{ transform: rotate(0) } 50%{ transform: rotate(-90deg) } }
 }
-/* Невысокий альбомный экран телефона — компактнее отступы и символы */
 @media (orientation: landscape) and (max-height: 520px) {
-  #hud { height: 60px; padding: 0 14px; }
-  .mascot { font-size: 40px; }
-  .stars { font-size: 26px; padding: 6px 14px; }
-  .icon-btn { width: 48px; height: 48px; font-size: 24px; }
-  #stage { gap: 16px; padding: 70px 18px 16px; }
-  .letter-card { min-width: 90px; min-height: 100px; padding: 10px 16px; }
-  .letter-card .emoji { font-size: 32px; }
-  .big-action { padding: 12px 22px; font-size: 32px; }
-  .play-big { width: 140px; height: 140px; font-size: 64px; }
+  #hud { height: 58px; }
+  .mascot { font-size: 36px; }
+  .stars { font-size: 22px; padding: 5px 12px; }
+  .icon-btn { width: 46px; height: 46px; font-size: 22px; }
+  #stage { inset: 58px 0 0 0; gap: 14px; padding: 12px 18px; }
+  .letter-card { min-width: 84px; min-height: 92px; font-size: 64px; }
+  .big-action { padding: 10px 20px; font-size: 30px; }
+  .play-big { width: 120px; height: 120px; font-size: 54px; }
+  .node-title { font-size: 20px; } .node-icon { width: 52px; height: 52px; font-size: 34px; }
 }
-
-.progress-dots { display: flex; gap: 10px; }
-.progress-dots .dot { width: 16px; height: 16px; border-radius: 50%; background: #ffffff66; }
-.progress-dots .dot.done { background: #fff; } .progress-dots .dot.cur { background: var(--accent2); transform: scale(1.3); }
