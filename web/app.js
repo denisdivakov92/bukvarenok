@@ -55,40 +55,67 @@ async function getStream() {
   catch (e) { mediaStream = null; }
   return mediaStream;
 }
-async function recordOnce(btn) {
+/* Возвращает {matches:[...], spoke, recognized}. recognized=false — движка нет
+   (мягкий режим), тогда просто хвалим и идём дальше. */
+async function recognizeSpeech(btn) {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
   if (SR) {
     try {
-      if (SR.requestPermissions) await SR.requestPermissions();
-      btn.classList.add("recording");
-      const res = await SR.start({ language: "ru-RU", maxResults: 1, partialResults: false, popup: false });
-      btn.classList.remove("recording");
-      const text = (res && res.matches && res.matches[0]) || "";
-      return { text, spoke: !!text };
-    } catch (e) { btn.classList.remove("recording"); return { text: "", spoke: false }; }
+      const a = await SR.available().catch(() => null);
+      if (!a || a.available !== false) {
+        if (SR.requestPermissions) await SR.requestPermissions();
+        btn.classList.add("recording");
+        const res = await SR.start({ language: "ru-RU", maxResults: 3, partialResults: false, popup: false });
+        btn.classList.remove("recording");
+        const matches = (res && res.matches) || [];
+        return { matches, spoke: matches.length > 0, recognized: true };
+      }
+    } catch (e) { btn.classList.remove("recording"); }  // упал -> мягкий фолбэк ниже
   }
-  if (window.Capacitor) {           // Android без плагина — мягкий фолбэк
+  if (window.Capacitor) {           // Android без движка распознавания — мягко
     btn.classList.add("recording");
     await new Promise((r) => setTimeout(r, 1200));
     btn.classList.remove("recording");
-    return { text: "", spoke: false };
+    return { matches: [], spoke: false, recognized: false };
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper
     const stream = await getStream();
-    if (!stream) { resolve({ text: "", spoke: false, noMic: true }); return; }
+    if (!stream) { resolve({ matches: [], spoke: false, recognized: false }); return; }
     const rec = new MediaRecorder(stream);
     const chunks = [];
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       btn.classList.remove("recording");
       const blob = new Blob(chunks, { type: chunks[0] && chunks[0].type || "audio/webm" });
-      try { resolve(await (await fetch("/api/listen", { method: "POST", body: blob })).json()); }
-      catch (e) { resolve({ text: "", spoke: false }); }
+      try { const j = await (await fetch("/api/listen", { method: "POST", body: blob })).json();
+        resolve({ matches: j.text ? [j.text] : [], spoke: !!j.spoke, recognized: true }); }
+      catch (e) { resolve({ matches: [], spoke: false, recognized: false }); }
     };
     btn.classList.add("recording"); rec.start();
     const stop = () => { if (rec.state !== "inactive") rec.stop(); btn.onclick = null; };
     btn.onclick = stop; setTimeout(stop, 3500);
   });
+}
+
+/* Бережное сравнение услышанного с ожидаемым (детская речь неточна). */
+function normSpeech(s) { return (s || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-я ]/g, "").trim(); }
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(Array(b.length).fill(0)));
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function matchSpeech(matches, expect) {
+  const e = normSpeech(expect);
+  if (!e) return false;
+  for (const m of matches) {
+    const h = normSpeech(m);
+    if (!h) continue;
+    if (h === e || h.includes(e) || e.includes(h)) return true;
+    if (lev(h, e) <= Math.max(1, Math.round(e.length * 0.4))) return true;
+  }
+  return false;
 }
 
 /* --------------------------------------------- Геймификация ---- */
@@ -224,16 +251,26 @@ async function lessonComplete() {
   r.remove(); home();
 }
 
-function actionsRow({ onHear, onNext }) {
+function actionsRow({ onHear, onNext, expect }) {
   const row = el("div", "actions");
   const hear = el("button", "big-action hear", "🔊"); hear.onclick = onHear; row.appendChild(hear);
   const mic = el("button", "big-action mic", "🎤");
+  let tries = 0;
   mic.onclick = async () => {
-    const res = await recordOnce(mic);
-    if (res.noMic) await speak("Молодец, что прочитал вслух!");
-    else if (res.spoke) await speak("Я тебя услышала! Умница!");
-    else await speak("Молодец, что прочитал вслух!");
-    sound("ding"); addStar(); onNext();      // чтение вслух двигает дальше
+    if (mic.disabled) return; mic.disabled = true;
+    const res = await recognizeSpeech(mic);
+    mic.disabled = false;
+    if (!res.recognized) {                 // нет движка распознавания — мягко
+      await speak("Молодец, что прочитал вслух!"); sound("ding"); addStar(); onNext(); return;
+    }
+    tries += 1;
+    if (res.spoke && matchSpeech(res.matches, expect)) {        // услышал верно
+      await speak(PRAISE[Math.floor(Math.random() * PRAISE.length)]); sound("ding"); addStar(); onNext();
+    } else if (tries >= 2) {               // не вышло дважды — не мучаем, дальше
+      await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
+    } else {                               // почти — послушать и повторить
+      await speak("Почти! Послушай ещё разок и повтори."); if (onHear) await onHear();
+    }
   };
   row.appendChild(mic);
   const next = el("button", "big-action next", "➡️");
@@ -249,7 +286,7 @@ async function renderLetter(it) {
   card.appendChild(el("div", null, it.letter));
   card.onclick = () => play(ttsURL(it.say));
   stageEl.appendChild(card);
-  stageEl.appendChild(actionsRow({ onHear: () => play(ttsURL(it.say)), onNext: nextItem }));
+  stageEl.appendChild(actionsRow({ onHear: () => play(ttsURL(it.say)), onNext: nextItem, expect: it.say }));
   currentRepeat = () => play(ttsURL(it.say));
   if (it.hint) await speak(it.hint);
   await play(ttsURL(it.say));
@@ -267,7 +304,7 @@ async function renderSyllable(it) {
     await play(ttsURL(it.merge[0])); await play(ttsURL(it.merge[1]));
     m.classList.add("merged"); await play(ttsURL(it.say)); setTimeout(() => m.classList.remove("merged"), 100);
   };
-  stageEl.appendChild(actionsRow({ onHear: playMerge, onNext: nextItem }));
+  stageEl.appendChild(actionsRow({ onHear: playMerge, onNext: nextItem, expect: it.say }));
   currentRepeat = playMerge;
   await speak("Тяни звук и беги ко второму."); await playMerge();
 }
@@ -279,7 +316,7 @@ async function renderWord(it) {
   it.syllables.forEach((s) => w.appendChild(el("div", "syl", s)));
   stageEl.appendChild(w);
   const playWord = async () => { for (const s of it.syllables) await play(ttsURL(s)); await play(ttsURL(it.say)); };
-  stageEl.appendChild(actionsRow({ onHear: playWord, onNext: async () => { if (it.praise) await speak(it.praise); nextItem(); } }));
+  stageEl.appendChild(actionsRow({ onHear: playWord, expect: it.say, onNext: async () => { if (it.praise) await speak(it.praise); nextItem(); } }));
   currentRepeat = playWord;
   await speak("Прочитай по слогам."); await playWord();
 }
@@ -303,7 +340,7 @@ function renderFluency(it) {
   stageEl.appendChild(line);
   const sylls = words.reduce((a, wd) => a.concat(wd.syll), []);
   const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };
-  stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem }));
+  stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
   currentRepeat = playFlu;
   (async () => { await speak("Прочитай по слогам."); await playFlu(); })();
 }
