@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.12";
+const VERSION = "0.13";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -256,6 +256,11 @@ function setLevel(startIndex) {
 }
 
 /* ------------------------------------------------- Главное меню ---- */
+function lessonUnlocked(idx) {
+  const s = PROGRESS.startIndex || 0;
+  return idx <= s || !!PROGRESS.done[CUR.lessons[idx - 1].id];
+}
+// Главное меню — 3 карточки-раздела.
 function home() {
   LESSON = null; currentRepeat = null;
   hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden"); setProgressBar();
@@ -266,19 +271,37 @@ function home() {
   const lv = el("button", "mini-btn", "Уровень"); lv.onclick = levelScreen; bar.appendChild(lv);
   const sw = el("button", "mini-btn", "Игрок"); sw.onclick = profileScreen; bar.appendChild(sw);
   stageEl.appendChild(bar);
-
-  const startIndex = PROGRESS.startIndex || 0;
-  const unlocked = (idx) => idx <= startIndex || !!PROGRESS.done[CUR.lessons[idx - 1].id];
+  stageEl.appendChild(el("div", "title", "Выбери раздел"));
   const chapters = CUR.chapters || {};
-  let chSeen = null, curMarked = false;
+  const icons = { "1": "📘", "2": "🧩", "3": "📖" };
+  const grid = el("div", "path");
+  Object.keys(chapters).forEach((ch) => {
+    const list = CUR.lessons.filter((l) => String(l.chapter) === String(ch));
+    const done = list.filter((l) => PROGRESS.done[l.id]).length;
+    const node = el("div", "node open");
+    node.appendChild(el("div", "node-icon", icons[ch] || "📚"));
+    const col = el("div", "node-col");
+    col.appendChild(el("div", "node-title", chapters[ch]));
+    col.appendChild(el("div", "node-sub", done + " из " + list.length + " пройдено"));
+    node.appendChild(col);
+    node.onclick = () => sectionScreen(ch);
+    grid.appendChild(node);
+  });
+  stageEl.appendChild(grid);
+  stageEl.appendChild(el("div", "ver", "версия " + VERSION));
+}
+// Экран раздела — список его уроков с замками; 🏠 — назад в меню.
+function sectionScreen(ch) {
+  LESSON = null; currentRepeat = null;
+  hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.remove("hidden"); setProgressBar();
+  clear();
+  stageEl.appendChild(el("div", "title", (CUR.chapters || {})[ch] || ""));
   const path = el("div", "path");
+  let curMarked = false;
   CUR.lessons.forEach((les, idx) => {
-    if (les.chapter !== chSeen) {
-      chSeen = les.chapter;
-      path.appendChild(el("div", "stage-label", chapters[les.chapter] || ""));
-    }
+    if (String(les.chapter) !== String(ch)) return;
     const done = !!PROGRESS.done[les.id];
-    const open = unlocked(idx);
+    const open = lessonUnlocked(idx);
     let cls = done ? "done" : open ? "open" : "locked";
     if (open && !done && !curMarked) { cls += " current"; curMarked = true; }
     const node = el("div", "node " + cls);
@@ -291,7 +314,6 @@ function home() {
     path.appendChild(node);
   });
   stageEl.appendChild(path);
-  stageEl.appendChild(el("div", "ver", "версия " + VERSION));
 }
 
 /* ---------------------------------------------------- Урок ---- */
@@ -312,11 +334,12 @@ function renderItem() {
   else if (LESSON.type === "game") renderGame(it);
 }
 async function lessonComplete() {
+  const ch = LESSON.chapter;
   PROGRESS.done[LESSON.id] = true; PROGRESS.lastLesson = LESSON.id; saveProgress(); setProgressBar();
   sound("success"); confetti();
   const r = el("div", "big-reward", "🏆"); document.body.appendChild(r);
   await speak("Урок пройден!");
-  r.remove(); home();
+  r.remove(); sectionScreen(ch);        // назад в раздел, к следующему уроку
 }
 
 function actionsRow({ onHear, onNext, expect }) {
