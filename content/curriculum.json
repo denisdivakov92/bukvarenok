@@ -136,6 +136,18 @@
       ]
     },
     {
+      "id": "flu_words_3", "stage": 2, "type": "fluency", "icon": "📙", "title": "Длинные слова",
+      "intro": "Слова подлиннее — из трёх слогов. Читай по кусочкам.",
+      "items": [
+        { "id": "noty", "syll": ["но", "ты"], "stress": 0, "say": "ноты", "image": "🎵" },
+        { "id": "komar", "syll": ["ко", "мар"], "stress": 1, "say": "комар", "image": "🦟" },
+        { "id": "tuman", "syll": ["ту", "ман"], "stress": 1, "say": "туман", "image": "🌫️" },
+        { "id": "malina", "syll": ["ма", "ли", "на"], "stress": 1, "say": "малина", "image": "🫐" },
+        { "id": "korona", "syll": ["ко", "ро", "на"], "stress": 1, "say": "корона", "image": "👑" },
+        { "id": "soroka", "syll": ["со", "ро", "ка"], "stress": 1, "say": "сорока", "image": "🐦" }
+      ]
+    },
+    {
       "id": "flu_short", "stage": 2, "type": "fluency", "icon": "🔡", "title": "Короткие слова",
       "intro": "Короткие слова из одного слога. Читай слитно.",
       "items": [
@@ -162,6 +174,22 @@
         { "id": "t1", "words": [ { "syll": ["ма", "ма"], "stress": 0 }, { "syll": ["мы", "ла"], "stress": 0 }, { "syll": ["ра", "му"], "stress": 0 } ], "say": "мама мыла раму", "image": "🪟" },
         { "id": "t2", "words": [ { "syll": ["у"], "stress": 0 }, { "syll": ["ли", "сы"], "stress": 1 }, { "syll": ["но", "ра"], "stress": 1 } ], "say": "у лисы нора", "image": "🦊" },
         { "id": "t3", "words": [ { "syll": ["у"], "stress": 0 }, { "syll": ["ма", "мы"], "stress": 0 }, { "syll": ["ма", "ки"], "stress": 0 } ], "say": "у мамы маки", "image": "🌺" }
+      ]
+    },
+    {
+      "id": "flu_sent_3", "stage": 2, "type": "fluency", "icon": "📓", "title": "Предложения дальше",
+      "intro": "Читаем новые предложения по слогам.",
+      "items": [
+        { "id": "u1", "words": [ { "syll": ["у"], "stress": 0 }, { "syll": ["со", "ни"], "stress": 0 }, { "syll": ["ко", "са"], "stress": 1 } ], "say": "у сони коса", "image": "👧" },
+        { "id": "u2", "words": [ { "syll": ["ма", "ма"], "stress": 0 }, { "syll": ["ку", "пи", "ла"], "stress": 1 }, { "syll": ["ма", "ли", "ну"], "stress": 1 } ], "say": "мама купила малину", "image": "🫐" }
+      ]
+    },
+    {
+      "id": "flu_sent_4", "stage": 2, "type": "fluency", "icon": "📔", "title": "Целые предложения",
+      "intro": "Читаем слитно, по слогам. Ты уже молодец!",
+      "items": [
+        { "id": "v1", "words": [ { "syll": ["ра", "ке", "та"], "stress": 1 }, { "syll": ["ле", "тит"], "stress": 1 }, { "syll": ["на"], "stress": 0 }, { "syll": ["лу", "ну"], "stress": 1 } ], "say": "ракета летит на луну", "image": "🚀" },
+        { "id": "v2", "words": [ { "syll": ["кот"], "stress": 0 }, { "syll": ["ла", "кал"], "stress": 1 }, { "syll": ["мо", "ло", "ко"], "stress": 2 } ], "say": "кот лакал молоко", "image": "🥛" }
       ]
     }
   ]
