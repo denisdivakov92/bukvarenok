@@ -24,6 +24,7 @@ LONG_CONS = set("мнлрсшжзвфхщ")
 UI_PHRASES = [
     "Привет! Я совёнок Сава. Давай учиться читать. Это будет весело!",
     "С возвращением! Хочешь повторить прошлый урок?",
+    "С чего начнём? Выбери уровень.",
     "Я пока не слышу тебя. Нажми стрелочку, если прочитал.",
     "Выбери урок.", "Урок пройден!",
     "Верно!", "Попробуй ещё разок.",
@@ -49,7 +50,9 @@ def target_duration(text: str):
 def collect():
     cur = json.load(open(os.path.join(ROOT, "content", "curriculum.json"), encoding="utf-8"))
     texts = list(UI_PHRASES)
-    a = cur["assessment"]; texts.append(a["prompt_intro"]); texts += [r["say"] for r in a["rounds"]]
+    a = cur.get("assessment")
+    if a:
+        texts.append(a["prompt_intro"]); texts += [r["say"] for r in a["rounds"]]
     for les in cur["lessons"]:
         if les.get("intro"):
             texts.append(les["intro"])

@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.11";
+const VERSION = "0.12";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -225,41 +225,34 @@ function startScreen() {
     if (used) return; used = true; big.disabled = true;
     hud.classList.remove("hidden");
     await speak("Привет! Я совёнок Сава. Давай учиться читать. Это будет весело!");
-    PROGRESS.placementDone = true; saveProgress();   // сразу в меню — выбирай упражнение
-    home();
+    levelScreen();                                   // родитель выбирает уровень -> меню
   };
 }
 
-/* -------- Проверка уровня (один раз) -------- */
-let aIdx = 0, known = null;
-function assessment() { aIdx = 0; known = new Set(); nextAssess(); }
-async function nextAssess() {
-  const A = CUR.assessment;
-  if (aIdx >= A.rounds.length) { finishAssessment(); return; }
-  const round = A.rounds[aIdx];
-  clear(); hud.classList.remove("hidden"); repeatBtn.classList.remove("hidden"); setProgressBar();
-  stageEl.appendChild(el("div", "title", "🔎 Нажми букву, которую слышишь"));
-  const row = el("div", "card-row");
-  round.choices.forEach((ch) => {
-    const card = el("div", "letter-card", ch);
-    card.onclick = async () => {
-      if (ch === round.target) {
-        card.classList.add("right"); sound("ding"); addStar();
-        await speak("Верно!"); aIdx += 1; nextAssess();
-      } else {
-        card.classList.add("wrong"); setTimeout(() => card.classList.remove("wrong"), 450);
-        await speak("Попробуй ещё разок."); await play(ttsURL(round.say));
-      }
-    };
-    row.appendChild(card);
+/* -------- Выбор уровня родителем -------- */
+function chapterStartIndex(ch) { return CUR.lessons.findIndex((l) => l.chapter === ch); }
+function levelScreen() {
+  LESSON = null; currentRepeat = null;
+  clear(); hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden");
+  stageEl.appendChild(el("div", null, `<div style="font-size:64px">🦉</div>`));
+  stageEl.appendChild(el("div", "title", "С чего начать?"));
+  stageEl.appendChild(el("div", "example-cap", "Выбор для взрослого"));
+  const list = el("div", "path");
+  [["Не знает буквы", "🔤", 1], ["Знает буквы", "🧩", 2], ["Читает по слогам", "📖", 3]].forEach(([t, ic, ch]) => {
+    const n = el("div", "node open");
+    n.appendChild(el("div", "node-icon", ic));
+    n.appendChild(el("div", "node-title", t));
+    n.onclick = () => setLevel(chapterStartIndex(ch));
+    list.appendChild(n);
   });
-  stageEl.appendChild(row);
-  currentRepeat = () => play(ttsURL(round.say));
-  await play(ttsURL(round.say));
+  stageEl.appendChild(list);
+  speak("С чего начнём? Выбери уровень.");
 }
-function finishAssessment() {
-  PROGRESS.placementDone = true; saveProgress();   // все уроки открыты, просто отмечаем, что знакомство прошло
-  home();
+function setLevel(startIndex) {
+  PROGRESS.startIndex = Math.max(0, startIndex);
+  PROGRESS.placementDone = true;
+  CUR.lessons.forEach((l, i) => { if (i < PROGRESS.startIndex) PROGRESS.done[l.id] = true; });
+  saveProgress(); home();
 }
 
 /* ------------------------------------------------- Главное меню ---- */
@@ -270,21 +263,31 @@ function home() {
   clear();
   const bar = el("div", "player-bar");
   bar.appendChild(el("span", "player-name", "👤 " + currentProfile));
-  const sw = el("button", "mini-btn", "Сменить игрока"); sw.onclick = profileScreen; bar.appendChild(sw);
+  const lv = el("button", "mini-btn", "Уровень"); lv.onclick = levelScreen; bar.appendChild(lv);
+  const sw = el("button", "mini-btn", "Игрок"); sw.onclick = profileScreen; bar.appendChild(sw);
   stageEl.appendChild(bar);
-  stageEl.appendChild(el("div", "title", "Выбери упражнение"));
+
+  const startIndex = PROGRESS.startIndex || 0;
+  const unlocked = (idx) => idx <= startIndex || !!PROGRESS.done[CUR.lessons[idx - 1].id];
+  const chapters = CUR.chapters || {};
+  let chSeen = null, curMarked = false;
   const path = el("div", "path");
-  let stageSeen = null;
-  CUR.lessons.forEach((les) => {
-    if (les.stage !== stageSeen) {
-      stageSeen = les.stage;
-      path.appendChild(el("div", "stage-label", les.stage === 1 ? "Букварь" : "Читаем бегло"));
+  CUR.lessons.forEach((les, idx) => {
+    if (les.chapter !== chSeen) {
+      chSeen = les.chapter;
+      path.appendChild(el("div", "stage-label", chapters[les.chapter] || ""));
     }
-    const done = !!PROGRESS.done[les.id];                 // всё открыто, галочка = пройдено
-    const node = el("div", "node open" + (done ? " done" : ""));
-    node.appendChild(el("div", "node-icon", les.icon));
-    node.appendChild(el("div", "node-title", les.title + (done ? "  ✅" : "")));
-    node.onclick = () => openLesson(les);
+    const done = !!PROGRESS.done[les.id];
+    const open = unlocked(idx);
+    let cls = done ? "done" : open ? "open" : "locked";
+    if (open && !done && !curMarked) { cls += " current"; curMarked = true; }
+    const node = el("div", "node " + cls);
+    node.appendChild(el("div", "node-icon", done ? "✅" : open ? les.icon : "🔒"));
+    node.appendChild(el("div", "node-title", les.title));
+    node.onclick = () => {
+      if (open) openLesson(les);
+      else { node.classList.add("shake"); setTimeout(() => node.classList.remove("shake"), 450); }
+    };
     path.appendChild(node);
   });
   stageEl.appendChild(path);

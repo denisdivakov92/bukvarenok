@@ -41,7 +41,7 @@ html, body {
 .node-icon { font-size: 42px; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #fff3cf; flex: none; }
 .node-title { font-size: 24px; font-weight: bold; }
 .node.done .node-icon { background: #d8ffdf; }
-.node.open { outline: 4px solid var(--accent2); }
+.node.current { outline: 5px solid var(--accent2); }
 .node.locked { opacity: .55; cursor: default; box-shadow: 0 6px 0 rgba(0,0,0,.1); }
 .node.locked .node-icon { background: #e7ecf1; }
 .shake { animation: shake .4s; }
