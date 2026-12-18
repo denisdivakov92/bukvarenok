@@ -23,7 +23,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # Android SDK уже предустановлен на ubuntu-latest (ANDROID_HOME задан,
+      # лицензии приняты). Отдельный setup-android@v3 падал на устаревшем
+      # пакете 'tools' — Gradle сам до-тянет недостающие компоненты SDK.
 
       - name: Install JS deps
         run: npm install
