@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.10";
+const VERSION = "0.11";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -225,7 +225,8 @@ function startScreen() {
     if (used) return; used = true; big.disabled = true;
     hud.classList.remove("hidden");
     await speak("Привет! Я совёнок Сава. Давай учиться читать. Это будет весело!");
-    if (!PROGRESS.placementDone) assessment(); else home();
+    PROGRESS.placementDone = true; saveProgress();   // сразу в меню — выбирай упражнение
+    home();
   };
 }
 
@@ -351,15 +352,21 @@ async function renderLetter(it) {
     await play(ttsURL(it.say));
     if (cons) { await new Promise((r) => setTimeout(r, 550)); await play(ttsURL(it.say)); }
   };
+  const demo = async () => {                       // показать звук + пример в слове
+    await playSound();
+    if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
+  };
   const card = el("div", "letter-card " + (cons ? "cons" : "vowel"));
   card.appendChild(el("div", "emoji", it.image || ""));
   card.appendChild(el("div", null, it.letter));
-  card.onclick = playSound;
+  card.onclick = demo;
   stageEl.appendChild(card);
-  stageEl.appendChild(actionsRow({ onHear: playSound, onNext: nextItem, expect: it.say }));
-  currentRepeat = playSound;
+  if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
+  stageEl.appendChild(actionsRow({ onHear: demo, onNext: nextItem, expect: it.say }));
+  currentRepeat = demo;
   if (it.hint) await speak(it.hint);
-  await playSound();
+  await demo();
+  await speak("Повтори за мной!");
 }
 
 async function renderSyllable(it) {

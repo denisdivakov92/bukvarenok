@@ -29,6 +29,7 @@ UI_PHRASES = [
     "Верно!", "Попробуй ещё разок.",
     "Я тебя услышала! Умница!",
     "Тяни звук и беги ко второму.", "Прочитай по слогам.", "Слушай и повторяй.",
+    "Как в слове:", "Повтори за мной!",
     "Молодец, что стараешься! Идём дальше.",
     "Почти! Послушай ещё разок и повтори.",
     "Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
@@ -53,7 +54,7 @@ def collect():
         if les.get("intro"):
             texts.append(les["intro"])
         for it in les["items"]:
-            for k in ("say", "hint", "praise"):
+            for k in ("say", "hint", "praise", "example"):
                 if it.get(k):
                     texts.append(it[k])
             texts += it.get("merge", []); texts += it.get("syllables", []); texts += it.get("syll", [])
