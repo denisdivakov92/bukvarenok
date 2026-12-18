@@ -7,8 +7,8 @@ android {
         applicationId "com.denis.bukvarenok"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 7
+        versionName "0.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +16,26 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        stable {
+            def ksFile = file('bukvarenok.p12')   // кладётся из GitHub-секрета в CI
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv('KEYSTORE_PW') ?: 'bukvarenok'
+                keyAlias 'bukvarenok'
+                keyPassword System.getenv('KEYSTORE_PW') ?: 'bukvarenok'
+                storeType 'pkcs12'
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (file('bukvarenok.p12').exists()) signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (file('bukvarenok.p12').exists()) signingConfig signingConfigs.stable
         }
     }
 }

@@ -33,7 +33,20 @@ jobs:
       - name: Sync web assets into Android project
         run: npx cap sync android
 
+      - name: Decode signing key (из секрета; нет секрета — обычная debug-подпись)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/bukvarenok.p12
+            echo "signing key decoded"
+          else
+            echo "no KEYSTORE_B64 secret — fallback to default debug signing"
+          fi
+
       - name: Build debug APK
+        env:
+          KEYSTORE_PW: ${{ secrets.KEYSTORE_PW }}
         run: |
           chmod +x android/gradlew
           cd android

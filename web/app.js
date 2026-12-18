@@ -20,6 +20,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
+const VERSION = "0.7";
 
 /* --------------------------------------------------- Сохранение ---- */
 const PKEY = "bukvarenok_progress_v1";
@@ -225,6 +226,7 @@ function home() {
     path.appendChild(node);
   });
   stageEl.appendChild(path);
+  stageEl.appendChild(el("div", "ver", "версия " + VERSION));
 }
 
 /* ---------------------------------------------------- Урок ---- */
