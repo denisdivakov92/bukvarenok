@@ -74,6 +74,10 @@ html, body {
 .word { display: flex; gap: 12px; font-size: clamp(46px,11vw,100px); font-weight: bold; }
 .word .syl { background: var(--card); border-radius: 18px; padding: 4px 20px; box-shadow: 0 8px 0 rgba(0,0,0,.12); }
 .word .syl:nth-child(odd){ color: var(--cons); } .word .syl:nth-child(even){ color: var(--accent); }
+.word .slot { color: #cfd6de; background: #ffffffaa; border: 3px dashed #cfd6de; box-shadow: none; }
+.word .slot.filled { color: var(--cons); background: var(--card); border: none; box-shadow: 0 8px 0 rgba(0,0,0,.12); }
+.letter-card.syl-tile { min-width: 90px; min-height: 90px; font-size: clamp(36px,8vw,64px); }
+.letter-card.syl-tile.used { opacity: .35; }
 
 /* ---- Стадия 2: беглость ---- */
 .fluency { background: var(--card); border-radius: 22px; padding: 18px 26px; box-shadow: 0 8px 0 rgba(0,0,0,.12); font-size: clamp(34px, 7vw, 68px); font-weight: bold; line-height: 1.5; max-width: 94%; }

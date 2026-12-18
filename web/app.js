@@ -242,6 +242,7 @@ function renderItem() {
   else if (LESSON.type === "syllables") renderSyllable(it);
   else if (LESSON.type === "words") renderWord(it);
   else if (LESSON.type === "fluency") renderFluency(it);
+  else if (LESSON.type === "game") renderGame(it);
 }
 async function lessonComplete() {
   PROGRESS.done[LESSON.id] = true; saveProgress(); setProgressBar();
@@ -343,6 +344,62 @@ function renderFluency(it) {
   stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
   currentRepeat = playFlu;
   (async () => { await speak("Прочитай по слогам."); await playFlu(); })();
+}
+
+/* -------- Мини-игры -------- */
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function renderGame(it) { if (LESSON.game === "build") renderBuild(it); else renderPick(it); }
+
+/* «Поймай букву/слог»: слышишь звук — жмёшь нужную карточку. */
+async function renderPick(it) {
+  clear();
+  stageEl.appendChild(el("div", "title", "🎯 Нажми, что слышишь"));
+  const row = el("div", "card-row");
+  it.choices.forEach((ch) => {
+    const card = el("div", "letter-card", ch);
+    card.onclick = async () => {
+      if (ch === it.target) {
+        card.classList.add("right"); sound("ding"); addStar();
+        await speak("Верно!"); nextItem();
+      } else {
+        card.classList.add("wrong"); setTimeout(() => card.classList.remove("wrong"), 450);
+        await speak("Попробуй ещё разок."); await play(ttsURL(it.say));
+      }
+    };
+    row.appendChild(card);
+  });
+  stageEl.appendChild(row);
+  currentRepeat = () => play(ttsURL(it.say));
+  await play(ttsURL(it.say));
+}
+
+/* «Собери слово»: выложи слоги по порядку. */
+async function renderBuild(it) {
+  clear();
+  if (it.image) stageEl.appendChild(el("div", null, `<div style="font-size:70px">${it.image}</div>`));
+  const slots = el("div", "word");
+  const slotEls = it.syll.map(() => { const s = el("div", "syl slot", "?"); slots.appendChild(s); return s; });
+  stageEl.appendChild(slots);
+  const tiles = el("div", "card-row");
+  let next = 0;
+  shuffle(it.syll.map((s, i) => ({ s, i }))).forEach(({ s }) => {
+    const t = el("div", "letter-card syl-tile", s.toUpperCase());
+    t.onclick = async () => {
+      if (t.classList.contains("used")) return;
+      if (s === it.syll[next]) {
+        slotEls[next].textContent = s.toUpperCase(); slotEls[next].classList.add("filled");
+        t.classList.add("used"); sound("ding"); await play(ttsURL(s)); next += 1;
+        if (next >= it.syll.length) { addStar(); await play(ttsURL(it.say)); await speak("Молодец!"); nextItem(); }
+      } else {
+        t.classList.add("wrong"); setTimeout(() => t.classList.remove("wrong"), 450);
+        await play(ttsURL(it.syll[next]));   // подсказка: какой слог нужен
+      }
+    };
+    tiles.appendChild(t);
+  });
+  stageEl.appendChild(tiles);
+  currentRepeat = () => play(ttsURL(it.say));
+  await play(ttsURL(it.say));
 }
 
 /* ------------------------------------------------------- Boot ---- */

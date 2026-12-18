@@ -51,6 +51,17 @@
       ]
     },
     {
+      "id": "game_letters", "stage": 1, "type": "game", "game": "pick", "icon": "🎯", "title": "Поймай букву",
+      "intro": "Игра! Нажми букву, которую услышишь.",
+      "items": [
+        { "say": "а",  "target": "А", "choices": ["А", "О", "М"] },
+        { "say": "мм", "target": "М", "choices": ["М", "У", "Н"] },
+        { "say": "у",  "target": "У", "choices": ["И", "У", "Р"] },
+        { "say": "сс", "target": "С", "choices": ["С", "К", "Л"] },
+        { "say": "рр", "target": "Р", "choices": ["Л", "Р", "Т"] }
+      ]
+    },
+    {
       "id": "syl_m", "stage": 1, "type": "syllables", "icon": "🔤", "title": "Слоги с М",
       "intro": "Соединим звуки в слог! Тяни первый звук и беги ко второму.",
       "items": [
@@ -73,6 +84,16 @@
       ]
     },
     {
+      "id": "game_syl", "stage": 1, "type": "game", "game": "pick", "icon": "🎯", "title": "Поймай слог",
+      "intro": "Нажми слог, который услышишь.",
+      "items": [
+        { "say": "ма", "target": "МА", "choices": ["МА", "МУ", "НА"] },
+        { "say": "на", "target": "НА", "choices": ["НА", "ЛА", "РА"] },
+        { "say": "ка", "target": "КА", "choices": ["КА", "ТА", "ПА"] },
+        { "say": "му", "target": "МУ", "choices": ["МО", "МУ", "МИ"] }
+      ]
+    },
+    {
       "id": "word_mama", "stage": 1, "type": "words", "icon": "👩", "title": "Слово МАМА",
       "intro": "Из слогов получаются слова! Прочитай по слогам.",
       "items": [
@@ -90,6 +111,16 @@
         { "id": "lisa", "syll": ["ли", "са"], "stress": 1, "say": "лиса", "image": "🦊" },
         { "id": "rama", "syll": ["ра", "ма"], "stress": 0, "say": "рама", "image": "🖼️" },
         { "id": "luna", "syll": ["лу", "на"], "stress": 1, "say": "луна", "image": "🌙" }
+      ]
+    },
+    {
+      "id": "game_build", "stage": 2, "type": "game", "game": "build", "icon": "🧩", "title": "Собери слово",
+      "intro": "Собери слово из слогов по порядку!",
+      "items": [
+        { "syll": ["ма", "ма"], "say": "мама", "image": "👩" },
+        { "syll": ["лу", "на"], "say": "луна", "image": "🌙" },
+        { "syll": ["ли", "са"], "say": "лиса", "image": "🦊" },
+        { "syll": ["ру", "ка"], "say": "рука", "image": "✋" }
       ]
     },
     {
