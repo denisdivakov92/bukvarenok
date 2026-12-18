@@ -8,6 +8,7 @@ const player = document.getElementById("player");
 const starCountEl = document.getElementById("star-count");
 const progressBar = document.getElementById("progress-bar");
 const repeatBtn = document.getElementById("btn-repeat");
+const homeBtn = document.getElementById("btn-home");
 const mascotEl = document.getElementById("mascot");
 
 let CUR = null;
@@ -20,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.9";
+const VERSION = "0.10";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -51,6 +52,7 @@ function sound(name) { const a = new Audio("audio/" + name + ".wav"); a.play().c
 
 repeatBtn.onclick = () => { if (currentRepeat) currentRepeat(); };
 mascotEl.onclick = () => { if (currentRepeat) currentRepeat(); };
+homeBtn.onclick = () => home();
 
 /* --------------------------------------------- Запись голоса ---- */
 let mediaStream = null;
@@ -189,10 +191,26 @@ function newPlayer() {
   stageEl.appendChild(go);
   setTimeout(() => inp.focus(), 50);
 }
+function lessonById(id) { return CUR.lessons.find((l) => l.id === id); }
 function selectProfile(name) {
   currentProfile = name; PROGRESS = loadProgress(); starCountEl.textContent = PROGRESS.stars;
-  if (PROGRESS.placementDone) { hud.classList.remove("hidden"); home(); }
-  else startScreen();
+  if (!PROGRESS.placementDone) { startScreen(); return; }
+  hud.classList.remove("hidden");
+  if (PROGRESS.lastLesson && lessonById(PROGRESS.lastLesson)) reviewPrompt();
+  else home();
+}
+async function reviewPrompt() {
+  clear(); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden"); setProgressBar();
+  const last = lessonById(PROGRESS.lastLesson);
+  stageEl.appendChild(el("div", null, `<div style="font-size:90px">🦉</div>`));
+  stageEl.appendChild(el("div", "title", "Повторим прошлое задание?"));
+  stageEl.appendChild(el("div", "title", last.title));
+  const row = el("div", "actions");
+  const yes = el("button", "big-action next", "✅ Да"); yes.onclick = () => openLesson(last);
+  const no = el("button", "big-action", "🏠 Нет"); no.onclick = () => home();
+  row.appendChild(yes); row.appendChild(no);
+  stageEl.appendChild(row);
+  await speak("С возвращением! Хочешь повторить прошлый урок?");
 }
 
 /* ------------------------------------------------ Старт/приветствие ---- */
@@ -206,7 +224,7 @@ function startScreen() {
   big.onclick = async () => {
     if (used) return; used = true; big.disabled = true;
     hud.classList.remove("hidden");
-    await speak("Привет! Я совёнок Филя. Давай учиться читать. Это будет весело!");
+    await speak("Привет! Я совёнок Сава. Давай учиться читать. Это будет весело!");
     if (!PROGRESS.placementDone) assessment(); else home();
   };
 }
@@ -239,17 +257,14 @@ async function nextAssess() {
   await play(ttsURL(round.say));
 }
 function finishAssessment() {
-  const vowels = ["А", "У", "И"];
-  if (vowels.every((v) => known.has(v))) PROGRESS.done["vowels"] = true;
-  if (known.has("М")) { PROGRESS.done["vowels"] = true; PROGRESS.done["cons_m"] = true; }
-  PROGRESS.placementDone = true; saveProgress();
+  PROGRESS.placementDone = true; saveProgress();   // все уроки открыты, просто отмечаем, что знакомство прошло
   home();
 }
 
 /* ------------------------------------------------- Главное меню ---- */
 function home() {
   LESSON = null; currentRepeat = null;
-  hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); setProgressBar();
+  hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden"); setProgressBar();
   starCountEl.textContent = PROGRESS.stars;
   clear();
   const bar = el("div", "player-bar");
@@ -278,7 +293,7 @@ function home() {
 /* ---------------------------------------------------- Урок ---- */
 function openLesson(les) { LESSON = les; itemIndex = 0; runIntroThenItem(); }
 async function runIntroThenItem() {
-  clear(); repeatBtn.classList.remove("hidden");
+  clear(); repeatBtn.classList.remove("hidden"); homeBtn.classList.remove("hidden");
   stageEl.appendChild(el("div", "title", LESSON.title));
   if (LESSON.intro) await speak(LESSON.intro);
   renderItem();
@@ -293,7 +308,7 @@ function renderItem() {
   else if (LESSON.type === "game") renderGame(it);
 }
 async function lessonComplete() {
-  PROGRESS.done[LESSON.id] = true; saveProgress(); setProgressBar();
+  PROGRESS.done[LESSON.id] = true; PROGRESS.lastLesson = LESSON.id; saveProgress(); setProgressBar();
   sound("success"); confetti();
   const r = el("div", "big-reward", "🏆"); document.body.appendChild(r);
   await speak("Урок пройден!");
@@ -309,8 +324,9 @@ function actionsRow({ onHear, onNext, expect }) {
     if (mic.disabled) return; mic.disabled = true;
     const res = await recognizeSpeech(mic);
     mic.disabled = false;
-    if (!res.recognized) {                 // нет движка распознавания — мягко
-      await speak("Молодец, что прочитал вслух!"); sound("ding"); addStar(); onNext(); return;
+    if (!res.recognized) {                 // распознавания нет — НЕ засчитываем за чтение
+      await speak("Я пока не слышу тебя. Нажми стрелочку, если прочитал.");
+      return;
     }
     tries += 1;
     if (res.spoke && matchSpeech(res.matches, expect)) {        // услышал верно
@@ -330,7 +346,7 @@ function actionsRow({ onHear, onNext, expect }) {
 
 async function renderLetter(it) {
   clear();
-  const cons = !isVowel(it.letter);
+  const cons = !isVowel(it.letter) && it.say.trim().length <= 2;   // знаки Ь/Ъ не дублируем
   const playSound = async () => {                 // согласный — дважды с паузой
     await play(ttsURL(it.say));
     if (cons) { await new Promise((r) => setTimeout(r, 550)); await play(ttsURL(it.say)); }
