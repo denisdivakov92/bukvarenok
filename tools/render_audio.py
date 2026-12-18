@@ -22,6 +22,7 @@ os.makedirs(OUT, exist_ok=True)
 
 PITCH = 1.08          # +8% — моложе/приятнее
 VOWELS = set("аоуыиэяёюе")
+LONG_CONS = set("мнлрсшжзвфхй")   # тянущиеся согласные (взрывные п/т/к/б/д/г — нет)
 
 UI_PHRASES = [
     "Привет! Я совёнок Филя. Давай учиться читать. Это будет весело!",
@@ -43,7 +44,7 @@ def length_scale(text: str) -> float:
     if len(t) == 1 and t in VOWELS:
         return 2.5                     # протяжная гласная
     if 1 <= len(t) <= 2 and all(c not in VOWELS for c in t):
-        return 2.2                     # протяжный согласный: мм, сс
+        return 2.2 if any(c in LONG_CONS for c in t) else 1.3   # мм/сс тянем; к/т/п — коротко
     return 1.1                         # слова/слоги/фразы
 
 
