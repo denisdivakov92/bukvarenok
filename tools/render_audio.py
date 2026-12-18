@@ -20,7 +20,7 @@ VOICE = os.path.join(ROOT, "assets", "voices", "ru_RU-irina-medium.onnx")
 OUT = os.path.join(ROOT, "web", "audio")
 os.makedirs(OUT, exist_ok=True)
 
-PITCH = 1.08          # +8% — моложе/приятнее
+PITCH = 1.15          # выше тон — заметно моложе женский голос
 VOWELS = set("аоуыиэяёюе")
 LONG_CONS = set("мнлрсшжзвфхй")   # тянущиеся согласные (взрывные п/т/к/б/д/г — нет)
 
@@ -114,13 +114,16 @@ def main() -> int:
         os.remove(tmp)
 
     # Звук успеха (мажорное арпеджио до-ми-соль-до) и короткий «дзынь».
+    # Успех блока — торжественная фанфара.
     make_sound(
-        "sine=523:d=0.14[a];sine=659:d=0.14[b];sine=784:d=0.14[c];sine=1047:d=0.3[d];"
-        "[a][b][c][d]concat=n=4:v=0:a=1,aformat=sample_rates=22050,volume=0.6",
+        "sine=523:d=0.12[a];sine=659:d=0.12[b];sine=784:d=0.12[c];sine=1047:d=0.18[d];"
+        "sine=784:d=0.1[e];sine=1047:d=0.1[f];sine=1319:d=0.4[g];"
+        "[a][b][c][d][e][f][g]concat=n=7:v=0:a=1,aformat=sample_rates=22050,volume=0.6",
         os.path.join(OUT, "success.wav"))
+    # Правильный ответ — яркий победный «вжух» вверх (не писк).
     make_sound(
-        "sine=880:d=0.08[a];sine=1175:d=0.18[b];[a][b]concat=n=2:v=0:a=1,"
-        "aformat=sample_rates=22050,volume=0.5",
+        "sine=659:d=0.07[a];sine=880:d=0.07[b];sine=1175:d=0.08[c];sine=1568:d=0.24[d];"
+        "[a][b][c][d]concat=n=4:v=0:a=1,aformat=sample_rates=22050,volume=0.6",
         os.path.join(OUT, "ding.wav"))
 
     with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:

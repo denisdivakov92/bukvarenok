@@ -19,7 +19,8 @@
         { "id": "u", "letter": "У", "say": "у", "image": "🚂", "hint": "Губы трубочкой: у-у-у, как паровоз." },
         { "id": "o", "letter": "О", "say": "о", "image": "⭕", "hint": "Губы колечком: о-о-о." },
         { "id": "i", "letter": "И", "say": "и", "image": "🐴", "hint": "Улыбочка: и-и-и." },
-        { "id": "y", "letter": "Ы", "say": "ы", "image": "🐻", "hint": "Как мишка: ы-ы-ы." }
+        { "id": "y", "letter": "Ы", "say": "ы", "image": "🐻", "hint": "Как мишка: ы-ы-ы." },
+        { "id": "e", "letter": "Э", "say": "э", "image": "🗣️", "hint": "Рот овалом: э-э-э." }
       ]
     },
     {
@@ -58,7 +59,10 @@
         { "say": "мм", "target": "М", "choices": ["М", "У", "Н"] },
         { "say": "у",  "target": "У", "choices": ["И", "У", "Р"] },
         { "say": "сс", "target": "С", "choices": ["С", "К", "Л"] },
-        { "say": "рр", "target": "Р", "choices": ["Л", "Р", "Т"] }
+        { "say": "рр", "target": "Р", "choices": ["Л", "Р", "Т"] },
+        { "say": "и",  "target": "И", "choices": ["И", "Ы", "А"] },
+        { "say": "лл", "target": "Л", "choices": ["Н", "Л", "М"] },
+        { "say": "т",  "target": "Т", "choices": ["Т", "К", "П"] }
       ]
     },
     {
@@ -84,13 +88,26 @@
       ]
     },
     {
+      "id": "syl_s", "stage": 1, "type": "syllables", "icon": "💦", "title": "Слоги с С",
+      "intro": "Слоги со звуком С. Тяни с-с-с и беги к гласной.",
+      "items": [
+        { "id": "sa", "letters": ["С", "А"], "say": "са", "merge": ["сс", "а"] },
+        { "id": "so", "letters": ["С", "О"], "say": "со", "merge": ["сс", "о"] },
+        { "id": "su", "letters": ["С", "У"], "say": "су", "merge": ["сс", "у"] },
+        { "id": "sy", "letters": ["С", "Ы"], "say": "сы", "merge": ["сс", "ы"] }
+      ]
+    },
+    {
       "id": "game_syl", "stage": 1, "type": "game", "game": "pick", "icon": "🎯", "title": "Поймай слог",
       "intro": "Нажми слог, который услышишь.",
       "items": [
         { "say": "ма", "target": "МА", "choices": ["МА", "МУ", "НА"] },
         { "say": "на", "target": "НА", "choices": ["НА", "ЛА", "РА"] },
         { "say": "ка", "target": "КА", "choices": ["КА", "ТА", "ПА"] },
-        { "say": "му", "target": "МУ", "choices": ["МО", "МУ", "МИ"] }
+        { "say": "му", "target": "МУ", "choices": ["МО", "МУ", "МИ"] },
+        { "say": "са", "target": "СА", "choices": ["СА", "ЛА", "ТА"] },
+        { "say": "па", "target": "ПА", "choices": ["ПА", "КА", "НА"] },
+        { "say": "ра", "target": "РА", "choices": ["РА", "ЛА", "МА"] }
       ]
     },
     {
@@ -132,7 +149,9 @@
         { "id": "pila", "syll": ["пи", "ла"], "stress": 1, "say": "пила", "image": "🪚" },
         { "id": "sani", "syll": ["са", "ни"], "stress": 0, "say": "сани", "image": "🛷" },
         { "id": "nora", "syll": ["но", "ра"], "stress": 1, "say": "нора", "image": "🕳️" },
-        { "id": "maki", "syll": ["ма", "ки"], "stress": 0, "say": "маки", "image": "🌺" }
+        { "id": "maki", "syll": ["ма", "ки"], "stress": 0, "say": "маки", "image": "🌺" },
+        { "id": "lipa", "syll": ["ли", "па"], "stress": 0, "say": "липа", "image": "🌳" },
+        { "id": "lapa", "syll": ["ла", "па"], "stress": 0, "say": "лапа", "image": "🐾" }
       ]
     },
     {
@@ -156,7 +175,10 @@
         { "id": "sok", "syll": ["сок"], "stress": 0, "say": "сок", "image": "🧃" },
         { "id": "kot", "syll": ["кот"], "stress": 0, "say": "кот", "image": "🐱" },
         { "id": "kit", "syll": ["кит"], "stress": 0, "say": "кит", "image": "🐳" },
-        { "id": "nos", "syll": ["нос"], "stress": 0, "say": "нос", "image": "👃" }
+        { "id": "nos", "syll": ["нос"], "stress": 0, "say": "нос", "image": "👃" },
+        { "id": "luk", "syll": ["лук"], "stress": 0, "say": "лук", "image": "🧅" },
+        { "id": "som", "syll": ["сом"], "stress": 0, "say": "сом", "image": "🐟" },
+        { "id": "rot", "syll": ["рот"], "stress": 0, "say": "рот", "image": "👄" }
       ]
     },
     {

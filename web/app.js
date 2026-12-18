@@ -20,15 +20,19 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.7";
+const VERSION = "0.8";
 
-/* --------------------------------------------------- Сохранение ---- */
-const PKEY = "bukvarenok_progress_v1";
+/* ---------------------------- Профили игроков + сохранение ---- */
+const PROFILES_KEY = "bukvarenok_profiles";
+let currentProfile = "";
+function loadProfiles() { try { return JSON.parse(localStorage.getItem(PROFILES_KEY)) || []; } catch (e) { return []; } }
+function saveProfiles(p) { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(p)); } catch (e) {} }
+function progressKey() { return "bukvarenok_progress_v1_" + currentProfile; }
 function loadProgress() {
-  try { return Object.assign({ stars: 0, done: {}, placementDone: false }, JSON.parse(localStorage.getItem(PKEY)) || {}); }
+  try { return Object.assign({ stars: 0, done: {}, placementDone: false }, JSON.parse(localStorage.getItem(progressKey())) || {}); }
   catch (e) { return { stars: 0, done: {}, placementDone: false }; }
 }
-function saveProgress() { try { localStorage.setItem(PKEY, JSON.stringify(PROGRESS)); } catch (e) {} }
+function saveProgress() { try { localStorage.setItem(progressKey(), JSON.stringify(PROGRESS)); } catch (e) {} }
 
 /* --------------------------------------------------------- Звук ---- */
 function ttsURL(text) { return MANIFEST[(text || "").trim()] || null; }
@@ -149,6 +153,48 @@ function accent(syl) {           // ударение: ставим ´ над п�
   return syl;
 }
 
+/* ------------------------------------------------ Профили ---- */
+function profileScreen() {
+  hud.classList.add("hidden"); currentRepeat = null; clear();
+  stageEl.appendChild(el("h1", "title", "Кто играет?"));
+  const list = el("div", "path");
+  loadProfiles().forEach((name) => {
+    const n = el("div", "node open");
+    n.appendChild(el("div", "node-icon", "👤"));
+    n.appendChild(el("div", "node-title", name));
+    n.onclick = () => selectProfile(name);
+    list.appendChild(n);
+  });
+  const add = el("div", "node open");
+  add.appendChild(el("div", "node-icon", "➕"));
+  add.appendChild(el("div", "node-title", "Новый игрок"));
+  add.onclick = newPlayer;
+  list.appendChild(add);
+  stageEl.appendChild(list);
+}
+function newPlayer() {
+  clear();
+  stageEl.appendChild(el("div", "title", "Как тебя зовут?"));
+  const inp = document.createElement("input");
+  inp.className = "name-input"; inp.maxLength = 12; inp.autocomplete = "off";
+  stageEl.appendChild(inp);
+  const go = el("button", "big-action next", "✅");
+  const save = () => {
+    const name = (inp.value || "").trim() || "Игрок";
+    const ps = loadProfiles(); if (!ps.includes(name)) { ps.push(name); saveProfiles(ps); }
+    selectProfile(name);
+  };
+  go.onclick = save;
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  stageEl.appendChild(go);
+  setTimeout(() => inp.focus(), 50);
+}
+function selectProfile(name) {
+  currentProfile = name; PROGRESS = loadProgress(); starCountEl.textContent = PROGRESS.stars;
+  if (PROGRESS.placementDone) { hud.classList.remove("hidden"); home(); }
+  else startScreen();
+}
+
 /* ------------------------------------------------ Старт/приветствие ---- */
 function startScreen() {
   hud.classList.add("hidden"); clear();
@@ -201,28 +247,28 @@ function finishAssessment() {
 }
 
 /* ------------------------------------------------- Главное меню ---- */
-function lessonUnlocked(idx) { return idx === 0 || !!PROGRESS.done[CUR.lessons[idx - 1].id]; }
 function home() {
   LESSON = null; currentRepeat = null;
   hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); setProgressBar();
   starCountEl.textContent = PROGRESS.stars;
   clear();
+  const bar = el("div", "player-bar");
+  bar.appendChild(el("span", "player-name", "👤 " + currentProfile));
+  const sw = el("button", "mini-btn", "Сменить игрока"); sw.onclick = profileScreen; bar.appendChild(sw);
+  stageEl.appendChild(bar);
+  stageEl.appendChild(el("div", "title", "Выбери упражнение"));
   const path = el("div", "path");
   let stageSeen = null;
-  CUR.lessons.forEach((les, idx) => {
+  CUR.lessons.forEach((les) => {
     if (les.stage !== stageSeen) {
       stageSeen = les.stage;
       path.appendChild(el("div", "stage-label", les.stage === 1 ? "Букварь" : "Читаем бегло"));
     }
-    const done = !!PROGRESS.done[les.id];
-    const unlocked = lessonUnlocked(idx);
-    const node = el("div", "node " + (done ? "done" : unlocked ? "open" : "locked"));
-    node.appendChild(el("div", "node-icon", done ? "✅" : unlocked ? les.icon : "🔒"));
-    node.appendChild(el("div", "node-title", les.title));
-    node.onclick = () => {
-      if (!unlocked) { node.classList.add("shake"); setTimeout(() => node.classList.remove("shake"), 450); return; }
-      openLesson(les);
-    };
+    const done = !!PROGRESS.done[les.id];                 // всё открыто, галочка = пройдено
+    const node = el("div", "node open" + (done ? " done" : ""));
+    node.appendChild(el("div", "node-icon", les.icon));
+    node.appendChild(el("div", "node-title", les.title + (done ? "  ✅" : "")));
+    node.onclick = () => openLesson(les);
     path.appendChild(node);
   });
   stageEl.appendChild(path);
@@ -284,15 +330,20 @@ function actionsRow({ onHear, onNext, expect }) {
 
 async function renderLetter(it) {
   clear();
-  const card = el("div", "letter-card " + (isVowel(it.letter) ? "vowel" : "cons"));
+  const cons = !isVowel(it.letter);
+  const playSound = async () => {                 // согласный — дважды с паузой
+    await play(ttsURL(it.say));
+    if (cons) { await new Promise((r) => setTimeout(r, 550)); await play(ttsURL(it.say)); }
+  };
+  const card = el("div", "letter-card " + (cons ? "cons" : "vowel"));
   card.appendChild(el("div", "emoji", it.image || ""));
   card.appendChild(el("div", null, it.letter));
-  card.onclick = () => play(ttsURL(it.say));
+  card.onclick = playSound;
   stageEl.appendChild(card);
-  stageEl.appendChild(actionsRow({ onHear: () => play(ttsURL(it.say)), onNext: nextItem, expect: it.say }));
-  currentRepeat = () => play(ttsURL(it.say));
+  stageEl.appendChild(actionsRow({ onHear: playSound, onNext: nextItem, expect: it.say }));
+  currentRepeat = playSound;
   if (it.hint) await speak(it.hint);
-  await play(ttsURL(it.say));
+  await playSound();
 }
 
 async function renderSyllable(it) {
@@ -408,8 +459,5 @@ async function renderBuild(it) {
 (async function boot() {
   try { MANIFEST = await (await fetch("audio/manifest.json")).json(); } catch (e) { MANIFEST = {}; }
   try { CUR = await (await fetch("curriculum.json")).json(); } catch (e) { CUR = await (await fetch("/api/curriculum")).json(); }
-  PROGRESS = loadProgress();
-  starCountEl.textContent = PROGRESS.stars;
-  if (PROGRESS.placementDone) { hud.classList.remove("hidden"); home(); }
-  else startScreen();
+  profileScreen();
 })();
