@@ -49,6 +49,10 @@ def hint_of(ch):
 def letter_item(ch):
     it = {"id": "L" + ch, "letter": ch.upper(), "say": say_of(ch), "image": IMG.get(ch, "🔤"), "hint": hint_of(ch)}
     if ch in EXAMPLE: it["example"] = EXAMPLE[ch]
+    # Согласные повторяем НЕ в одиночку (роняет чтение), а слогом с «а»: М → МА.
+    if ch not in ALL_VOWELS and ch not in ("ь", "ъ", "й"):
+        it["repeat"] = ch + "а"
+        it["merge"] = [say_of(ch), "а"]
     return it
 
 

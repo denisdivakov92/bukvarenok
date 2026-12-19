@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.17";
+const VERSION = "0.18";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -412,9 +412,13 @@ async function renderLetter(it) {
     await play(ttsURL(it.say));
     if (cons) { await new Promise((r) => setTimeout(r, 550)); await play(ttsURL(it.say)); }
   };
-  const demo = async () => {                       // показать звук + пример в слове
+  const playMerge = async () => {                  // слог: тянем согласный и бежим к «а»
+    await play(ttsURL(it.merge[0])); await play(ttsURL(it.merge[1])); await play(ttsURL(it.repeat));
+  };
+  const demo = async () => {                       // показать звук + пример; у согласного — ещё слог
     await playSound();
     if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
+    if (it.repeat) { await speak("А теперь слог:"); await playMerge(); }
   };
   const card = el("div", "letter-card " + (cons ? "cons" : "vowel"));
   card.appendChild(el("div", "emoji", it.image || ""));
@@ -422,14 +426,16 @@ async function renderLetter(it) {
   card.onclick = demo;
   stageEl.appendChild(card);
   if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
-  const row = actionsRow({ onHear: demo, onNext: nextItem, expect: it.say });
+  if (it.repeat) stageEl.appendChild(el("div", "letter-syl", it.repeat.toUpperCase()));  // слог, который повторяем
+  // согласный повторяем слогом (МА), чистый звук — только гласные/знаки
+  const row = actionsRow({ onHear: demo, onNext: nextItem, expect: it.repeat || it.say });
   stageEl.appendChild(row);
   currentRepeat = demo;
   if (it.hint) await speak(it.hint);
   await demo();
   await speak("Повтори за мной!");
   await new Promise((r) => setTimeout(r, 350));   // не захватить хвост своей речи
-  row._listen();                                   // Сава сразу слушает, как ребёнок повторяет звук
+  row._listen();                                   // Сава сразу слушает, как ребёнок повторяет
 }
 
 async function renderSyllable(it) {
