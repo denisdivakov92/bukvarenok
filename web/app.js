@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.14";
+const VERSION = "0.15";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -72,12 +72,27 @@ async function recognizeSpeech(btn) {
       if (!a || a.available !== false) {
         if (SR.requestPermissions) await SR.requestPermissions();
         btn.classList.add("recording");
-        const res = await SR.start({ language: "ru-RU", maxResults: 3, partialResults: false, popup: false });
+        // Речь 4-летки очень короткая (один звук) — финальный результат её часто
+        // «проглатывает». Слушаем с partialResults и собираем ВСЕ гипотезы за окно ~2.8с.
+        const heard = new Set();
+        let handle = null;
+        try {
+          handle = await SR.addListener("partialResults", (d) => {
+            ((d && d.matches) || []).forEach((m) => { if (m) heard.add(m); });
+          });
+        } catch (e) {}
+        let started = null;
+        try { started = await SR.start({ language: "ru-RU", maxResults: 5, partialResults: true, popup: false }); }
+        catch (e) {}
+        await new Promise((r) => setTimeout(r, 2800));
+        try { await SR.stop(); } catch (e) {}
+        ((started && started.matches) || []).forEach((m) => { if (m) heard.add(m); });  // на части устройств результат приходит и тут
+        if (handle && handle.remove) { try { await handle.remove(); } catch (e) {} }
         btn.classList.remove("recording");
-        const matches = (res && res.matches) || [];
+        const matches = Array.from(heard);
         return { matches, spoke: matches.length > 0, recognized: true };
       }
-    } catch (e) { btn.classList.remove("recording"); }  // упал -> мягкий фолбэк ниже
+    } catch (e) { btn.classList.remove("recording"); try { await SR.stop(); } catch (_) {} }  // упал -> мягкий фолбэк ниже
   }
   if (window.Capacitor) {           // Android без движка распознавания — мягко
     btn.classList.add("recording");
@@ -113,13 +128,30 @@ function lev(a, b) {
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
+/* Имя буквы и близкие варианты: ребёнок тянет ЗВУК, а движок часто слышит ИМЯ
+   буквы или слово, начинающееся на неё. Для одной буквы засчитываем мягко. */
+const LETTER_ALIASES = {
+  б: ["бэ", "бе"], в: ["вэ", "ве"], г: ["гэ", "ге"], д: ["дэ", "де"],
+  ж: ["жэ", "же"], з: ["зэ", "зе"], й: ["и краткое", "йот"], к: ["ка"],
+  л: ["эль", "эл", "ле"], м: ["эм", "ем", "ме", "мэ"], н: ["эн", "ен", "не"],
+  п: ["пэ", "пе"], р: ["эр", "ер", "ре", "рэ"], с: ["эс", "ес", "се", "сэ"],
+  т: ["тэ", "те"], ф: ["эф", "еф", "фе"], х: ["ха", "хэ"], ц: ["цэ", "це"],
+  ч: ["че", "чэ"], ш: ["ша", "шэ"], щ: ["ща", "ще"],
+  ъ: ["твёрдый знак", "твердый знак"], ь: ["мягкий знак"],
+};
 function matchSpeech(matches, expect) {
   const e = normSpeech(expect);
   if (!e) return false;
+  const single = e.length === 1;                         // одна буква-звук — слушаем мягко
+  const aliases = single ? (LETTER_ALIASES[e] || []) : null;
   for (const m of matches) {
     const h = normSpeech(m);
     if (!h) continue;
     if (h === e || h.includes(e) || e.includes(h)) return true;
+    if (single) {
+      if (h.split(" ").some((w) => w && w[0] === e)) return true;   // любое слово начинается с нужной буквы
+      if (aliases.some((a) => h === a || h.includes(a))) return true;  // услышано имя буквы
+    }
     if (lev(h, e) <= Math.max(1, Math.round(e.length * 0.4))) return true;
   }
   return false;
@@ -358,10 +390,10 @@ function actionsRow({ onHear, onNext, expect }) {
     }
     tries += 1;
     if (res.spoke && matchSpeech(res.matches, expect)) {        // услышал верно
-      await speak(PRAISE[Math.floor(Math.random() * PRAISE.length)]); sound("ding"); addStar(); onNext();
+      await speak("Я тебя услышала! Умница!"); sound("ding"); addStar(); onNext();
     } else if (tries >= 2) {               // не вышло дважды — не мучаем, дальше
       await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
-    } else {                               // почти — послушать и повторить
+    } else {                               // почти/не расслышала — послушать и повторить
       await speak("Почти! Послушай ещё разок и повтори."); if (onHear) await onHear();
     }
   };
@@ -369,6 +401,7 @@ function actionsRow({ onHear, onNext, expect }) {
   const next = el("button", "big-action next", "➡️");
   next.onclick = () => { sound("ding"); addStar(); onNext(); };
   row.appendChild(next);
+  row._listen = () => { if (!mic.disabled) mic.onclick(); };   // авто-слушание после «повтори за мной»
   return row;
 }
 
@@ -389,11 +422,14 @@ async function renderLetter(it) {
   card.onclick = demo;
   stageEl.appendChild(card);
   if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
-  stageEl.appendChild(actionsRow({ onHear: demo, onNext: nextItem, expect: it.say }));
+  const row = actionsRow({ onHear: demo, onNext: nextItem, expect: it.say });
+  stageEl.appendChild(row);
   currentRepeat = demo;
   if (it.hint) await speak(it.hint);
   await demo();
   await speak("Повтори за мной!");
+  await new Promise((r) => setTimeout(r, 350));   // не захватить хвост своей речи
+  row._listen();                                   // Сава сразу слушает, как ребёнок повторяет звук
 }
 
 async function renderSyllable(it) {
