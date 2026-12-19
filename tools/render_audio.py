@@ -19,6 +19,8 @@ SPEAKER = os.environ.get("BUKVA_SPEAKER", "kseniya")   # выбор Дениса
 PITCH = float(os.environ.get("BUKVA_PITCH", "1.18"))   # выше тон = «детский»
 SR = 24000
 VOWELS = set("аоуыиэяёюе")
+ELONG_VOWELS = set("аоуыиэ")   # чистые гласные тянем ПРИ СИНТЕЗЕ (повтором), а не тайм-стретчем — звучит естественно
+VOWEL_REPEAT = 10              # ~1.0 с протяжного гласного (6→0.66с, 10→1.03с, 12→1.19с)
 LONG_CONS = set("мнлрсшжзвфхщ")
 
 UI_PHRASES = [
@@ -38,10 +40,21 @@ UI_PHRASES = [
 ]
 
 
+def synth_text(text: str):
+    """Текст для СИНТЕЗА (может отличаться от ключа): чистый гласный тянем повтором —
+    Silero выдаёт непрерывный протяжный звук, естественнее тайм-стретча."""
+    t = text.strip().lower()
+    if len(t) == 1 and t in ELONG_VOWELS:
+        return t * VOWEL_REPEAT
+    return text
+
+
 def target_duration(text: str):
+    """Нужен ли тайм-стретч ffmpeg ПОСЛЕ синтеза. Гласные больше НЕ тянем стретчем
+    (их тянет сам синтез, см. synth_text) — только короткие согласные."""
     t = text.strip().lower()
     if len(t) == 1 and t in VOWELS:
-        return 1.4
+        return None
     if 1 <= len(t) <= 2 and all(c not in VOWELS for c in t) and any(c in LONG_CONS for c in t):
         return 1.2
     return None
@@ -112,7 +125,7 @@ def main():
     tmp = os.path.join(OUT, "_tmp.wav")
     for i, t in enumerate(texts, 1):
         name = hashlib.md5(t.encode("utf-8")).hexdigest() + ".wav"
-        synth_raw(t, tmp)
+        synth_raw(synth_text(t), tmp)          # ключ t прежний, синтез — возможно протяжный
         process(tmp, os.path.join(OUT, name), target_duration(t))
         manifest[t] = "audio/" + name
         if i % 20 == 0 or i == len(texts):
