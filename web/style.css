@@ -127,3 +127,12 @@ html, body {
   .play-big { width: 120px; height: 120px; font-size: 54px; }
   .node-title { font-size: 20px; } .node-icon { width: 52px; height: 52px; font-size: 34px; }
 }
+
+/* ---- Тост-подсказка (диагностика распознавания) ---- */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: 86vw;
+  background: rgba(30,30,40,0.92); color: #fff; padding: 12px 18px; border-radius: 14px;
+  font-size: 18px; text-align: center; z-index: 200; opacity: 0; transition: opacity .25s, transform .25s;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

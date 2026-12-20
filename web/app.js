@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.23";
+const VERSION = "0.24";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -62,44 +62,53 @@ async function getStream() {
   catch (e) { mediaStream = null; }
   return mediaStream;
 }
+/* Короткая подсказка-«тост» внизу экрана (диагностика распознавания). */
+function toast(msg) {
+  const t = el("div", "toast", msg);
+  document.body.appendChild(t);
+  setTimeout(() => { t.classList.add("show"); }, 10);
+  setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, 3200);
+}
+async function ensureMicPermission(SR) {
+  try {
+    let p = await SR.checkPermissions();
+    if (p && p.speechRecognition === "granted") return true;
+    p = await SR.requestPermissions();
+    return !!(p && p.speechRecognition === "granted");
+  } catch (e) { return true; }   // старые версии без checkPermissions — не блокируем
+}
 /* Настоящее распознавание речи (системный движок Android через плагин).
-   Возвращает {matches:[...], spoke, recognized}:
-   - matches — все гипотезы, что услышал движок (сверяем с нужной буквой);
-   - spoke — ребёнок что-то произнёс (движок вернул хоть одну гипотезу);
-   - recognized — движок доступен и отработал (false — не пробуем выдавать «верно»).
-   Речь 4-летки очень короткая — слушаем partialResults и копим ВСЕ гипотезы
-   за окно ~3 с (финальный результат короткий звук часто теряет). */
+   Стандартный режим одиночной фразы (partialResults:false): start() вернёт
+   финальный результат ЛИБО бросит текст ошибки — так мы и слышим слово, и
+   видим причину сбоя. Возвращает {matches, spoke, recognized, error}. */
 async function recognizeSpeech(btn) {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
   if (SR) {
-    const heard = new Set();
-    let handle = null;
-    try {
-      if (SR.requestPermissions) { try { await SR.requestPermissions(); } catch (e) {} }
-      btn.classList.add("recording");
-      try {
-        handle = await SR.addListener("partialResults", (d) => {
-          ((d && d.matches) || []).forEach((m) => { if (m) heard.add(m); });
-        });
-      } catch (e) {}
-      let started = null;
-      // НЕ гейтим по available(): системный движок распознаёт и онлайн, даже если
-      // офлайн-пакет не отмечен доступным. Просто пробуем слушать.
-      try { started = await SR.start({ language: "ru-RU", maxResults: 5, partialResults: true, popup: false }); }
-      catch (e) {}
-      await new Promise((r) => setTimeout(r, 3000));
-      try { await SR.stop(); } catch (e) {}
-      ((started && started.matches) || []).forEach((m) => { if (m) heard.add(m); });  // на части устройств результат приходит и тут
-      if (handle && handle.remove) { try { await handle.remove(); } catch (e) {} }
-      btn.classList.remove("recording");
-      const matches = Array.from(heard);
-      return { matches, spoke: matches.length > 0, recognized: true };
-    } catch (e) {
-      btn.classList.remove("recording");
-      try { await SR.stop(); } catch (_) {}
-      if (handle && handle.remove) { try { await handle.remove(); } catch (_) {} }
-      return { matches: [], spoke: false, recognized: false };
+    try { player.pause(); } catch (e) {}                 // не слушать хвост TTS
+    await new Promise((r) => setTimeout(r, 250));         // дать аудио отпустить микрофон
+    if (!(await ensureMicPermission(SR))) {
+      toast("Нет доступа к микрофону — разреши в настройках");
+      return { matches: [], spoke: false, recognized: false, error: "no-permission" };
     }
+    const avail = await SR.available().catch(() => null);
+    if (avail && avail.available === false) {
+      toast("Распознавание речи недоступно на телефоне");
+      return { matches: [], spoke: false, recognized: false, error: "unavailable" };
+    }
+    btn.classList.add("recording");
+    let res = null, errText = null;
+    const TIMEOUT = Symbol("timeout");
+    try {
+      res = await Promise.race([
+        SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
+        new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
+      ]);
+      if (res === TIMEOUT) { res = null; errText = "timeout"; try { await SR.stop(); } catch (e) {} }
+    } catch (e) { errText = (e && (e.message || e.errorMessage || e)) + ""; }
+    btn.classList.remove("recording");
+    const matches = (res && res.matches) || [];
+    if (!matches.length) toast(errText ? "Не расслышала: " + errText : "Не расслышала — скажи чётче");
+    return { matches, spoke: matches.length > 0, recognized: true, error: errText };
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper
     const stream = await getStream();
@@ -402,9 +411,8 @@ function actionsRow({ onHear, onNext, expect }) {
     }
   };
   row.appendChild(mic);
-  // Стрелки пропуска нет: дальше ведёт только 🎤 — услышал верно, либо после 2-й
-  // попытки, либо (нет движка) сразу хвалим и идём. Тупика без стрелки не будет.
-  row._listen = () => { if (!mic.disabled) mic.onclick(); };   // авто-слушание после «повтори за мной»
+  // Стрелки пропуска нет и микрофон сам не включается — ребёнок жмёт 🎤, когда
+  // готов. Дальше ведёт только 🎤: услышал верно, либо после 3-й попытки.
   return row;
 }
 
@@ -436,8 +444,7 @@ async function renderLetter(it) {
   if (it.hint) await speak(it.hint);
   await demo();
   await speak("Повтори за мной!");
-  await new Promise((r) => setTimeout(r, 350));   // не захватить хвост своей речи
-  row._listen();                                   // Сава сразу слушает, как ребёнок повторяет
+  // Микрофон НЕ включаем сам — ребёнок нажимает 🎤, когда готов повторить.
 }
 
 async function renderSyllable(it) {
