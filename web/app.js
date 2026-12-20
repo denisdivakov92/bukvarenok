@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.24";
+const VERSION = "0.25";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -77,6 +77,24 @@ async function ensureMicPermission(SR) {
     return !!(p && p.speechRecognition === "granted");
   } catch (e) { return true; }   // старые версии без checkPermissions — не блокируем
 }
+/* Прогрев движка: ПЕРВЫЙ startListening на Android инициализируется ~секунду,
+   поэтому первая попытка ребёнка часто срывается. Делаем холостой start/stop
+   заранее (во время вступления урока) — дальше служба «тёплая». */
+let micWarmed = false, micWarming = null;
+function warmUpMic() {
+  const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
+  if (!SR || micWarmed || micWarming) return micWarming;
+  micWarming = (async () => {
+    try {
+      if (!(await ensureMicPermission(SR))) return;
+      try { await SR.start({ language: "ru-RU", maxResults: 1, partialResults: true, popup: false }); } catch (e) {}
+      await new Promise((r) => setTimeout(r, 350));
+      try { await SR.stop(); } catch (e) {}
+      micWarmed = true;
+    } catch (e) {} finally { micWarming = null; }
+  })();
+  return micWarming;
+}
 /* Настоящее распознавание речи (системный движок Android через плагин).
    Стандартный режим одиночной фразы (partialResults:false): start() вернёт
    финальный результат ЛИБО бросит текст ошибки — так мы и слышим слово, и
@@ -85,6 +103,7 @@ async function recognizeSpeech(btn) {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
   if (SR) {
     try { player.pause(); } catch (e) {}                 // не слушать хвост TTS
+    if (micWarming) { try { await micWarming; } catch (e) {} }   // не стартовать поверх прогрева
     await new Promise((r) => setTimeout(r, 250));         // дать аудио отпустить микрофон
     if (!(await ensureMicPermission(SR))) {
       toast("Нет доступа к микрофону — разреши в настройках");
@@ -369,6 +388,7 @@ function openLesson(les) { LESSON = les; itemIndex = 0; runIntroThenItem(); }
 async function runIntroThenItem() {
   clear(); repeatBtn.classList.remove("hidden"); homeBtn.classList.remove("hidden");
   stageEl.appendChild(el("div", "title", LESSON.title));
+  warmUpMic();                                   // прогреть распознавание, пока звучит вступление
   if (LESSON.intro) await speak(LESSON.intro);
   renderItem();
 }
@@ -401,7 +421,7 @@ function actionsRow({ onHear, onNext, expect }) {
     mic.disabled = false;
     tries += 1;
     if (res.matches.length && matchSpeech(res.matches, expect)) {   // услышали ПРАВИЛЬНУЮ букву
-      await speak("Я тебя услышала! Умница!"); sound("ding"); addStar(); onNext();
+      await speak("Я тебя услышал! Умница!"); sound("ding"); addStar(); onNext();
     } else if (tries >= 3) {               // три попытки — не мучаем, дальше (без «верно», без звезды)
       await speak("Молодец, что стараешься! Идём дальше."); onNext();
     } else if (res.spoke) {                // что-то сказала, но не ту букву
