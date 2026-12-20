@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.19";
+const VERSION = "0.20";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -142,17 +142,22 @@ const LETTER_ALIASES = {
 function matchSpeech(matches, expect) {
   const e = normSpeech(expect);
   if (!e) return false;
-  const single = e.length === 1;                         // одна буква-звук — слушаем мягко
-  const aliases = single ? (LETTER_ALIASES[e] || []) : null;
+  // Урок буквы/слога (≤2 символов: «а», «ма») — слушаем МЯГКО по ведущей букве.
+  // С v0.18 согласные повторяем слогом («ма»), поэтому мягкий режим должен
+  // работать не только для одиночной буквы, иначе ребёнка «не слышит».
+  const soft = e.length <= 2;
+  const key = e[0];                                      // ведущая буква (согласный/гласный)
+  const aliases = soft ? (LETTER_ALIASES[key] || []) : null;
   for (const m of matches) {
     const h = normSpeech(m);
     if (!h) continue;
     if (h === e || h.includes(e) || e.includes(h)) return true;
-    if (single) {
-      if (h.split(" ").some((w) => w && w[0] === e)) return true;   // любое слово начинается с нужной буквы
+    if (soft) {
+      if (h.includes(key)) return true;                              // нужная буква где-то прозвучала
+      if (h.split(" ").some((w) => w && w[0] === key)) return true;  // любое слово начинается с неё
       if (aliases.some((a) => h === a || h.includes(a))) return true;  // услышано имя буквы
     }
-    if (lev(h, e) <= Math.max(1, Math.round(e.length * 0.4))) return true;
+    if (lev(h, e) <= Math.max(1, Math.round(e.length * 0.5))) return true;
   }
   return false;
 }
@@ -384,8 +389,8 @@ function actionsRow({ onHear, onNext, expect }) {
     if (mic.disabled) return; mic.disabled = true;
     const res = await recognizeSpeech(mic);
     mic.disabled = false;
-    if (!res.recognized) {                 // распознавания нет — НЕ засчитываем за чтение
-      await speak("Я пока не слышу тебя. Нажми стрелочку, если прочитал.");
+    if (!res.recognized) {                 // движка распознавания нет — просто хвалим и идём дальше
+      await speak("Молодец! Идём дальше."); sound("ding"); addStar(); onNext();
       return;
     }
     tries += 1;
@@ -398,9 +403,8 @@ function actionsRow({ onHear, onNext, expect }) {
     }
   };
   row.appendChild(mic);
-  const next = el("button", "big-action next", "➡️");
-  next.onclick = () => { sound("ding"); addStar(); onNext(); };
-  row.appendChild(next);
+  // Стрелки пропуска нет: дальше ведёт только 🎤 — услышал верно, либо после 2-й
+  // попытки, либо (нет движка) сразу хвалим и идём. Тупика без стрелки не будет.
   row._listen = () => { if (!mic.disabled) mic.onclick(); };   // авто-слушание после «повтори за мной»
   return row;
 }
