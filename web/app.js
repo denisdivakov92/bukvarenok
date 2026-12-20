@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.25";
+const VERSION = "0.26";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -115,18 +115,26 @@ async function recognizeSpeech(btn) {
       return { matches: [], spoke: false, recognized: false, error: "unavailable" };
     }
     btn.classList.add("recording");
-    let res = null, errText = null;
     const TIMEOUT = Symbol("timeout");
-    try {
-      res = await Promise.race([
-        SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
-        new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
-      ]);
-      if (res === TIMEOUT) { res = null; errText = "timeout"; try { await SR.stop(); } catch (e) {} }
-    } catch (e) { errText = (e && (e.message || e.errorMessage || e)) + ""; }
+    const listenOnce = async () => {
+      let res = null, err = null;
+      try {
+        res = await Promise.race([
+          SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
+          new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
+        ]);
+        if (res === TIMEOUT) { res = null; err = "timeout"; try { await SR.stop(); } catch (e) {} }
+      } catch (e) { err = (e && (e.message || e.errorMessage || e)) + ""; }
+      return { matches: (res && res.matches) || [], err };
+    };
+    let { matches, err: errText } = await listenOnce();
+    // Служебная ошибка (движок занят/не готов после прогрева) — тихо пробуем ещё раз.
+    if (!matches.length && errText && /busy|client|audio/i.test(errText)) {
+      await new Promise((r) => setTimeout(r, 350));
+      ({ matches, err: errText } = await listenOnce());
+    }
     btn.classList.remove("recording");
-    const matches = (res && res.matches) || [];
-    if (!matches.length) toast(errText ? "Не расслышала: " + errText : "Не расслышала — скажи чётче");
+    if (!matches.length) toast(errText ? "Не расслышал: " + errText : "Не расслышал — скажи чётче");
     return { matches, spoke: matches.length > 0, recognized: true, error: errText };
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper

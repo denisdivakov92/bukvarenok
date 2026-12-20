@@ -16,7 +16,7 @@ OUT = os.path.join(ROOT, "web", "audio")
 os.makedirs(OUT, exist_ok=True)
 
 SPEAKER = os.environ.get("BUKVA_SPEAKER", "aidar")     # Сава — мальчик: мужской голос Silero…
-PITCH = float(os.environ.get("BUKVA_PITCH", "1.35"))   # …с повышенным тоном = «мальчишеский/детский»
+PITCH = float(os.environ.get("BUKVA_PITCH", "1.25"))   # …с повышенным тоном = «мальчишеский», но мягче (1.35→1.25)
 SR = 24000
 VOWELS = set("аоуыиэяёюе")
 ELONG_VOWELS = set("аоуыиэ")   # чистые гласные тянем ПРИ СИНТЕЗЕ (повтором), а не тайм-стретчем — звучит естественно
