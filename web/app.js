@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.20";
+const VERSION = "0.21";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -294,7 +294,7 @@ function setLevel(ch) {
   PROGRESS.placementDone = true;
   saveProgress(); home();
 }
-function currentLevel() { return PROGRESS.level || 3; }
+function currentLevel() { return 99; }   // все разделы всегда открыты, замков нет
 
 /* ------------------------------------------------- Главное меню ---- */
 // Главное меню — 3 карточки-раздела.
