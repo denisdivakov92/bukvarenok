@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.21";
+const VERSION = "0.22";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -62,43 +62,48 @@ async function getStream() {
   catch (e) { mediaStream = null; }
   return mediaStream;
 }
-/* Возвращает {matches:[...], spoke, recognized}. recognized=false — движка нет
-   (мягкий режим), тогда просто хвалим и идём дальше. */
+/* Слушаем, ПРОИЗНЁС ли ребёнок звук — по громкости микрофона (Web Audio).
+   Работает офлайн на любом устройстве, без языковой модели/ASR: для 4-летки
+   важно не «какую букву», а что она попробовала сказать. Возвращает пик RMS
+   за окно ms, либо null если нет доступа к микрофону. */
+async function micPeak(ms) {
+  const stream = await getStream();
+  if (!stream) return null;
+  let ctx;
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+  catch (e) { return null; }
+  try {
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    const timer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      if (rms > peak) peak = rms;
+    }, 60);
+    await new Promise((r) => setTimeout(r, ms));
+    clearInterval(timer);
+    try { src.disconnect(); } catch (e) {}
+    try { await ctx.close(); } catch (e) {}   // mediaStream не закрываем — он кэшируется и переиспользуется
+    return peak;
+  } catch (e) { try { await ctx.close(); } catch (_) {} return null; }
+}
+/* Возвращает {matches:[...], spoke, recognized}. recognized=false — микрофон
+   недоступен (мягкий режим), тогда просто хвалим и идём дальше.
+   spoke=true — ребёнок произнёс звук (услышали его голос). */
+const SPEAK_THRESHOLD = 0.035;   // пик RMS, выше которого считаем «ребёнок сказал»
 async function recognizeSpeech(btn) {
-  const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
-  if (SR) {
-    try {
-      const a = await SR.available().catch(() => null);
-      if (!a || a.available !== false) {
-        if (SR.requestPermissions) await SR.requestPermissions();
-        btn.classList.add("recording");
-        // Речь 4-летки очень короткая (один звук) — финальный результат её часто
-        // «проглатывает». Слушаем с partialResults и собираем ВСЕ гипотезы за окно ~2.8с.
-        const heard = new Set();
-        let handle = null;
-        try {
-          handle = await SR.addListener("partialResults", (d) => {
-            ((d && d.matches) || []).forEach((m) => { if (m) heard.add(m); });
-          });
-        } catch (e) {}
-        let started = null;
-        try { started = await SR.start({ language: "ru-RU", maxResults: 5, partialResults: true, popup: false }); }
-        catch (e) {}
-        await new Promise((r) => setTimeout(r, 2800));
-        try { await SR.stop(); } catch (e) {}
-        ((started && started.matches) || []).forEach((m) => { if (m) heard.add(m); });  // на части устройств результат приходит и тут
-        if (handle && handle.remove) { try { await handle.remove(); } catch (e) {} }
-        btn.classList.remove("recording");
-        const matches = Array.from(heard);
-        return { matches, spoke: matches.length > 0, recognized: true };
-      }
-    } catch (e) { btn.classList.remove("recording"); try { await SR.stop(); } catch (_) {} }  // упал -> мягкий фолбэк ниже
-  }
-  if (window.Capacitor) {           // Android без движка распознавания — мягко
+  if (window.Capacitor) {
+    const SR = window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
+    if (SR && SR.requestPermissions) { try { await SR.requestPermissions(); } catch (e) {} }  // гарантируем доступ к микрофону
     btn.classList.add("recording");
-    await new Promise((r) => setTimeout(r, 1200));
+    const peak = await micPeak(2500);
     btn.classList.remove("recording");
-    return { matches: [], spoke: false, recognized: false };
+    if (peak == null) return { matches: [], spoke: false, recognized: false };  // нет микрофона
+    return { matches: [], spoke: peak > SPEAK_THRESHOLD, recognized: true };
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper
     const stream = await getStream();
@@ -389,17 +394,17 @@ function actionsRow({ onHear, onNext, expect }) {
     if (mic.disabled) return; mic.disabled = true;
     const res = await recognizeSpeech(mic);
     mic.disabled = false;
-    if (!res.recognized) {                 // движка распознавания нет — просто хвалим и идём дальше
-      await speak("Молодец! Идём дальше."); sound("ding"); addStar(); onNext();
+    if (!res.recognized) {                 // микрофон недоступен — просто хвалим и идём дальше
+      await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
       return;
     }
     tries += 1;
-    if (res.spoke && matchSpeech(res.matches, expect)) {        // услышал верно
+    if (res.spoke) {                       // услышали голос ребёнка — хвалим
       await speak("Я тебя услышала! Умница!"); sound("ding"); addStar(); onNext();
-    } else if (tries >= 2) {               // не вышло дважды — не мучаем, дальше
+    } else if (tries >= 2) {               // дважды тихо — не мучаем, дальше
       await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
-    } else {                               // почти/не расслышала — послушать и повторить
-      await speak("Почти! Послушай ещё разок и повтори."); if (onHear) await onHear();
+    } else {                               // звука не услышали — попросить ещё раз
+      await speak("Попробуй ещё разок.");
     }
   };
   row.appendChild(mic);
@@ -412,17 +417,16 @@ function actionsRow({ onHear, onNext, expect }) {
 async function renderLetter(it) {
   clear();
   const cons = !isVowel(it.letter) && it.say.trim().length <= 2;   // знаки Ь/Ъ не дублируем
-  const playSound = async () => {                 // согласный — дважды с паузой
-    await play(ttsURL(it.say));
-    if (cons) { await new Promise((r) => setTimeout(r, 550)); await play(ttsURL(it.say)); }
+  // Согласный показываем НАТУРАЛЬНЫМ слогом (МА) — изолированный тянущийся
+  // согласный у Silero звучит как «скрип». Гласные/знаки — своим протяжным звуком.
+  const main = cons && it.repeat ? it.repeat : it.say;
+  const playSound = async () => {
+    await play(ttsURL(main));
+    if (cons) { await new Promise((r) => setTimeout(r, 500)); await play(ttsURL(main)); }
   };
-  const playMerge = async () => {                  // слог: тянем согласный и бежим к «а»
-    await play(ttsURL(it.merge[0])); await play(ttsURL(it.merge[1])); await play(ttsURL(it.repeat));
-  };
-  const demo = async () => {                       // показать звук + пример; у согласного — ещё слог
+  const demo = async () => {                       // показать звук/слог + пример-слово
     await playSound();
     if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
-    if (it.repeat) { await speak("А теперь слог:"); await playMerge(); }
   };
   const card = el("div", "letter-card " + (cons ? "cons" : "vowel"));
   card.appendChild(el("div", "emoji", it.image || ""));
@@ -450,13 +454,15 @@ async function renderSyllable(it) {
   const g2 = el("div", "glyph v", it.letters[1]);
   m.appendChild(g1); m.appendChild(el("div", "arrow", "➡")); m.appendChild(g2);
   stageEl.appendChild(m);
-  const playMerge = async () => {
-    await play(ttsURL(it.merge[0])); await play(ttsURL(it.merge[1]));
-    m.classList.add("merged"); await play(ttsURL(it.say)); setTimeout(() => m.classList.remove("merged"), 100);
+  const playMerge = async () => {                   // натуральный слог (без «скрипа» изолированного согласного)
+    m.classList.add("merged");
+    await play(ttsURL(it.say));
+    await new Promise((r) => setTimeout(r, 450)); await play(ttsURL(it.say));
+    setTimeout(() => m.classList.remove("merged"), 100);
   };
   stageEl.appendChild(actionsRow({ onHear: playMerge, onNext: nextItem, expect: it.say }));
   currentRepeat = playMerge;
-  await speak("Тяни звук и беги ко второму."); await playMerge();
+  await speak("Слушай и повторяй."); await playMerge();
 }
 
 async function renderWord(it) {
