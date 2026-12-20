@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.22";
+const VERSION = "0.23";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -62,48 +62,44 @@ async function getStream() {
   catch (e) { mediaStream = null; }
   return mediaStream;
 }
-/* Слушаем, ПРОИЗНЁС ли ребёнок звук — по громкости микрофона (Web Audio).
-   Работает офлайн на любом устройстве, без языковой модели/ASR: для 4-летки
-   важно не «какую букву», а что она попробовала сказать. Возвращает пик RMS
-   за окно ms, либо null если нет доступа к микрофону. */
-async function micPeak(ms) {
-  const stream = await getStream();
-  if (!stream) return null;
-  let ctx;
-  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
-  catch (e) { return null; }
-  try {
-    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
-    const src = ctx.createMediaStreamSource(stream);
-    const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
-    const buf = new Float32Array(an.fftSize);
-    let peak = 0;
-    const timer = setInterval(() => {
-      an.getFloatTimeDomainData(buf);
-      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-      const rms = Math.sqrt(s / buf.length);
-      if (rms > peak) peak = rms;
-    }, 60);
-    await new Promise((r) => setTimeout(r, ms));
-    clearInterval(timer);
-    try { src.disconnect(); } catch (e) {}
-    try { await ctx.close(); } catch (e) {}   // mediaStream не закрываем — он кэшируется и переиспользуется
-    return peak;
-  } catch (e) { try { await ctx.close(); } catch (_) {} return null; }
-}
-/* Возвращает {matches:[...], spoke, recognized}. recognized=false — микрофон
-   недоступен (мягкий режим), тогда просто хвалим и идём дальше.
-   spoke=true — ребёнок произнёс звук (услышали его голос). */
-const SPEAK_THRESHOLD = 0.035;   // пик RMS, выше которого считаем «ребёнок сказал»
+/* Настоящее распознавание речи (системный движок Android через плагин).
+   Возвращает {matches:[...], spoke, recognized}:
+   - matches — все гипотезы, что услышал движок (сверяем с нужной буквой);
+   - spoke — ребёнок что-то произнёс (движок вернул хоть одну гипотезу);
+   - recognized — движок доступен и отработал (false — не пробуем выдавать «верно»).
+   Речь 4-летки очень короткая — слушаем partialResults и копим ВСЕ гипотезы
+   за окно ~3 с (финальный результат короткий звук часто теряет). */
 async function recognizeSpeech(btn) {
-  if (window.Capacitor) {
-    const SR = window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
-    if (SR && SR.requestPermissions) { try { await SR.requestPermissions(); } catch (e) {} }  // гарантируем доступ к микрофону
-    btn.classList.add("recording");
-    const peak = await micPeak(2500);
-    btn.classList.remove("recording");
-    if (peak == null) return { matches: [], spoke: false, recognized: false };  // нет микрофона
-    return { matches: [], spoke: peak > SPEAK_THRESHOLD, recognized: true };
+  const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
+  if (SR) {
+    const heard = new Set();
+    let handle = null;
+    try {
+      if (SR.requestPermissions) { try { await SR.requestPermissions(); } catch (e) {} }
+      btn.classList.add("recording");
+      try {
+        handle = await SR.addListener("partialResults", (d) => {
+          ((d && d.matches) || []).forEach((m) => { if (m) heard.add(m); });
+        });
+      } catch (e) {}
+      let started = null;
+      // НЕ гейтим по available(): системный движок распознаёт и онлайн, даже если
+      // офлайн-пакет не отмечен доступным. Просто пробуем слушать.
+      try { started = await SR.start({ language: "ru-RU", maxResults: 5, partialResults: true, popup: false }); }
+      catch (e) {}
+      await new Promise((r) => setTimeout(r, 3000));
+      try { await SR.stop(); } catch (e) {}
+      ((started && started.matches) || []).forEach((m) => { if (m) heard.add(m); });  // на части устройств результат приходит и тут
+      if (handle && handle.remove) { try { await handle.remove(); } catch (e) {} }
+      btn.classList.remove("recording");
+      const matches = Array.from(heard);
+      return { matches, spoke: matches.length > 0, recognized: true };
+    } catch (e) {
+      btn.classList.remove("recording");
+      try { await SR.stop(); } catch (_) {}
+      if (handle && handle.remove) { try { await handle.remove(); } catch (_) {} }
+      return { matches: [], spoke: false, recognized: false };
+    }
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper
     const stream = await getStream();
@@ -394,16 +390,14 @@ function actionsRow({ onHear, onNext, expect }) {
     if (mic.disabled) return; mic.disabled = true;
     const res = await recognizeSpeech(mic);
     mic.disabled = false;
-    if (!res.recognized) {                 // микрофон недоступен — просто хвалим и идём дальше
-      await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
-      return;
-    }
     tries += 1;
-    if (res.spoke) {                       // услышали голос ребёнка — хвалим
+    if (res.matches.length && matchSpeech(res.matches, expect)) {   // услышали ПРАВИЛЬНУЮ букву
       await speak("Я тебя услышала! Умница!"); sound("ding"); addStar(); onNext();
-    } else if (tries >= 2) {               // дважды тихо — не мучаем, дальше
-      await speak("Молодец, что стараешься! Идём дальше."); sound("ding"); addStar(); onNext();
-    } else {                               // звука не услышали — попросить ещё раз
+    } else if (tries >= 3) {               // три попытки — не мучаем, дальше (без «верно», без звезды)
+      await speak("Молодец, что стараешься! Идём дальше."); onNext();
+    } else if (res.spoke) {                // что-то сказала, но не ту букву
+      await speak("Почти! Послушай ещё разок и повтори."); if (onHear) await onHear();
+    } else {                               // звука не услышали
       await speak("Попробуй ещё разок.");
     }
   };
