@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.26";
+const VERSION = "0.27";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -77,21 +77,19 @@ async function ensureMicPermission(SR) {
     return !!(p && p.speechRecognition === "granted");
   } catch (e) { return true; }   // старые версии без checkPermissions — не блокируем
 }
-/* Прогрев движка: ПЕРВЫЙ startListening на Android инициализируется ~секунду,
-   поэтому первая попытка ребёнка часто срывается. Делаем холостой start/stop
-   заранее (во время вступления урока) — дальше служба «тёплая». */
+/* Лёгкий прогрев: заранее берём разрешение микрофона, пока звучит вступление.
+   РЕАЛЬНЫЙ холостой start/stop тут НЕ делаем (как было в v0.25): Android-движок
+   SpeechRecognizer допускает лишь одну сессию и медленно освобождается — после
+   такого прогрева следующий тап 🎤 ловил ERROR_RECOGNIZER_BUSY, и микрофон у
+   ребёнка «не включался». Холодный первый старт закрываем повтором в
+   recognizeSpeech. */
 let micWarmed = false, micWarming = null;
 function warmUpMic() {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
   if (!SR || micWarmed || micWarming) return micWarming;
   micWarming = (async () => {
-    try {
-      if (!(await ensureMicPermission(SR))) return;
-      try { await SR.start({ language: "ru-RU", maxResults: 1, partialResults: true, popup: false }); } catch (e) {}
-      await new Promise((r) => setTimeout(r, 350));
-      try { await SR.stop(); } catch (e) {}
-      micWarmed = true;
-    } catch (e) {} finally { micWarming = null; }
+    try { await ensureMicPermission(SR); micWarmed = true; }
+    catch (e) {} finally { micWarming = null; }
   })();
   return micWarming;
 }
@@ -128,9 +126,11 @@ async function recognizeSpeech(btn) {
       return { matches: (res && res.matches) || [], err };
     };
     let { matches, err: errText } = await listenOnce();
-    // Служебная ошибка (движок занят/не готов после прогрева) — тихо пробуем ещё раз.
-    if (!matches.length && errText && /busy|client|audio/i.test(errText)) {
-      await new Promise((r) => setTimeout(r, 350));
+    // Пусто с первого раза — тихо слушаем ещё раз. Покрывает и «холодный»
+    // первый старт (движок грелся ~секунду и ничего не поймал), и занятый
+    // движок (busy/client/audio). Если что-то уже распознали — не повторяем.
+    if (!matches.length) {
+      await new Promise((r) => setTimeout(r, 400));
       ({ matches, err: errText } = await listenOnce());
     }
     btn.classList.remove("recording");
