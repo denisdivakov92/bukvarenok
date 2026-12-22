@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.27";
+const VERSION = "0.28";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -347,7 +347,7 @@ function home() {
   stageEl.appendChild(bar);
   stageEl.appendChild(el("div", "title", "Выбери раздел"));
   const chapters = CUR.chapters || {};
-  const icons = { "1": "📘", "2": "🧩", "3": "📖" };
+  const icons = { "1": "📘", "2": "🧩", "3": "📖", "4": "👁️" };
   const grid = el("div", "path");
   Object.keys(chapters).forEach((ch) => {
     const list = CUR.lessons.filter((l) => String(l.chapter) === String(ch));
@@ -403,10 +403,13 @@ async function runIntroThenItem() {
 function nextItem() { itemIndex += 1; if (itemIndex >= LESSON.items.length) lessonComplete(); else renderItem(); }
 function renderItem() {
   const it = LESSON.items[itemIndex];
+  if (it.kind === "word") return renderWordRepeat(it);   // доп. слово на букву (согласные)
+  if (it.kind === "info") return renderInfo(it);         // ь / ъ — не звучат
   if (LESSON.type === "letters") renderLetter(it);
   else if (LESSON.type === "syllables") renderSyllable(it);
   else if (LESSON.type === "words") renderWord(it);
   else if (LESSON.type === "fluency") renderFluency(it);
+  else if (LESSON.type === "read") renderRead(it);       // раздел 4: ребёнок читает сам
   else if (LESSON.type === "game") renderGame(it);
 }
 async function lessonComplete() {
@@ -446,33 +449,68 @@ function actionsRow({ onHear, onNext, expect }) {
 
 async function renderLetter(it) {
   clear();
-  const cons = !isVowel(it.letter) && it.say.trim().length <= 2;   // знаки Ь/Ъ не дублируем
-  // Согласный показываем НАТУРАЛЬНЫМ слогом (МА) — изолированный тянущийся
-  // согласный у Silero звучит как «скрип». Гласные/знаки — своим протяжным звуком.
-  const main = cons && it.repeat ? it.repeat : it.say;
-  const playSound = async () => {
-    await play(ttsURL(main));
-    if (cons) { await new Promise((r) => setTimeout(r, 500)); await play(ttsURL(main)); }
-  };
-  const demo = async () => {                       // показать звук/слог + пример-слово
-    await playSound();
-    if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
-  };
-  const card = el("div", "letter-card " + (cons ? "cons" : "vowel"));
+  const vowel = isVowel(it.letter) && (it.say || "").trim().length === 1;
+  const card = el("div", "letter-card " + (vowel ? "vowel" : "cons"));
   card.appendChild(el("div", "emoji", it.image || ""));
   card.appendChild(el("div", null, it.letter));
-  card.onclick = demo;
   stageEl.appendChild(card);
-  if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
-  if (it.repeat) stageEl.appendChild(el("div", "letter-syl", it.repeat.toUpperCase()));  // слог, который повторяем
-  // согласный повторяем слогом (МА), чистый звук — только гласные/знаки
-  const row = actionsRow({ onHear: demo, onNext: nextItem, expect: it.repeat || it.say });
-  stageEl.appendChild(row);
+  let demo, expect, prompt;
+  if (vowel) {
+    // Гласную ПОЁМ звуком (её можно тянуть), затем слово-пример.
+    expect = it.say;
+    demo = async () => {
+      await play(ttsURL(it.say));
+      if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
+    };
+    if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
+    prompt = "Повтори за мной!";
+  } else {
+    // Согласную НЕ повторяем буквой/слогом — ребёнок повторяет СЛОВО (просьба Дениса).
+    const word = it.repeat || it.example || it.say;
+    expect = word;
+    demo = async () => { await speak("Как в слове:"); await play(ttsURL(word)); };
+    stageEl.appendChild(el("div", "example-cap", "повтори слово: « " + word + " »"));
+    prompt = "Повтори слово:";
+  }
+  card.onclick = demo;
+  stageEl.appendChild(actionsRow({ onHear: demo, onNext: nextItem, expect }));
   currentRepeat = demo;
   if (it.hint) await speak(it.hint);
   await demo();
-  await speak("Повтори за мной!");
+  await speak(prompt);
   // Микрофон НЕ включаем сам — ребёнок нажимает 🎤, когда готов повторить.
+}
+
+/* Доп. слово на изучаемую букву: показываем картинку, ребёнок повторяет СЛОВО. */
+async function renderWordRepeat(it) {
+  clear();
+  const card = el("div", "letter-card word-card");
+  card.appendChild(el("div", "emoji", it.image || "🔤"));
+  const say = () => play(ttsURL(it.say));
+  card.onclick = say;
+  stageEl.appendChild(card);
+  stageEl.appendChild(el("div", "example-cap", "повтори слово: « " + it.say + " »"));
+  stageEl.appendChild(actionsRow({ onHear: say, onNext: nextItem, expect: it.repeat || it.say }));
+  currentRepeat = say;
+  await speak("Повтори слово:");
+  await say();
+}
+
+/* Хитрые знаки Ь/Ъ — не звучат. Показываем, объясняем, кнопка ✅ — дальше. */
+async function renderInfo(it) {
+  clear();
+  const card = el("div", "letter-card cons");
+  card.appendChild(el("div", "emoji", it.image || "🤫"));
+  card.appendChild(el("div", null, it.letter));
+  const tell = () => speak(it.hint);
+  card.onclick = tell;
+  stageEl.appendChild(card);
+  const row = el("div", "actions");
+  const ok = el("button", "big-action next", "✅"); ok.onclick = nextItem;
+  row.appendChild(ok);
+  stageEl.appendChild(row);
+  currentRepeat = tell;
+  if (it.hint) await tell();
 }
 
 async function renderSyllable(it) {
@@ -528,6 +566,34 @@ function renderFluency(it) {
   stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
   currentRepeat = playFlu;
   (async () => { await speak("Прочитай по слогам."); await playFlu(); })();
+}
+
+/* -------- Раздел 4: «Читаю сам» — Сава НЕ проговаривает, ребёнок читает сам -------- */
+function renderRead(it) {
+  clear();
+  if (it.image) stageEl.appendChild(el("div", null, `<div style="font-size:72px">${it.image}</div>`));
+  const line = el("div", "fluency");
+  const words = fluencyWords(it);
+  words.forEach((wd, wi) => {
+    const wspan = el("span", "f-word");
+    if (it.whole) {                                 // слово целиком, без черточек — сложнее
+      wspan.appendChild(el("span", "f-syl", wd.syll.join("")));
+    } else {
+      wd.syll.forEach((s, si) => {
+        if (si > 0) wspan.appendChild(el("span", "bar", "|"));
+        wspan.appendChild(el("span", "f-syl", s));
+      });
+    }
+    line.appendChild(wspan);
+    if (wi < words.length - 1) line.appendChild(el("span", "f-space", " "));
+  });
+  stageEl.appendChild(line);
+  const sylls = words.reduce((a, wd) => a.concat(wd.syll), []);
+  // 🔊 остаётся как подсказка «если застрял», но САМ звук НЕ играем.
+  const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };
+  stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
+  currentRepeat = () => speak("Прочитай сам!");
+  (async () => { await speak("Прочитай сам, потом нажми микрофончик."); })();
 }
 
 /* -------- Мини-игры -------- */
