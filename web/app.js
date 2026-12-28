@@ -21,7 +21,10 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.32";
+const VERSION = "0.33";
+// Окно прослушивания 🎤: LISTEN_MS — максимум (ребёнок может читать не спеша),
+// QUIET_MS — если уже что-то услышали и столько тишины, заканчиваем раньше.
+const LISTEN_MS = 8000, QUIET_MS = 2000;
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -103,9 +106,9 @@ function cancelMic() {
   if (SR) { try { const p = SR.stop(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 }
 /* Настоящее распознавание речи (системный движок Android через плагин).
-   Стандартный режим одиночной фразы (partialResults:false): start() вернёт
-   финальный результат ЛИБО бросит текст ошибки — так мы и слышим слово, и
-   видим причину сбоя. Возвращает {matches, spoke, recognized, error}. */
+   Режим partialResults:true с управляемым ИЗ JS окном прослушивания (LISTEN_MS/
+   QUIET_MS) — чтобы дать ребёнку дочитать не спеша (single-shot обрезал его по
+   таймауту движка). Возвращает {matches, spoke, recognized, error}. */
 async function recognizeSpeech(btn) {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
   if (SR) {
@@ -122,29 +125,46 @@ async function recognizeSpeech(btn) {
       return { matches: [], spoke: false, recognized: false, error: "unavailable" };
     }
     btn.classList.add("recording");
-    const TIMEOUT = Symbol("timeout");
-    const listenOnce = async () => {
-      let res = null, err = null;
-      try {
-        res = await Promise.race([
-          SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
-          new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
-        ]);
-        if (res === TIMEOUT) { res = null; err = "timeout"; try { const p = SR.stop(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
-      } catch (e) { err = (e && (e.message || e.errorMessage || e)) + ""; }
-      return { matches: (res && res.matches) || [], err };
-    };
-    let { matches, err: errText } = await listenOnce();
-    // Пусто с первого раза — тихо слушаем ещё раз. Покрывает и «холодный»
-    // первый старт (движок грелся ~секунду и ничего не поймал), и занятый
-    // движок (busy/client/audio). Если что-то уже распознали — не повторяем.
-    if (!matches.length) {
-      await new Promise((r) => setTimeout(r, 400));
-      ({ matches, err: errText } = await listenOnce());
-    }
+    // Режим partialResults:true — start() резолвится СРАЗУ, гипотезы приходят
+    // событиями "partialResults", а СТОП делаем МЫ. Так окно прослушивания под
+    // нашим контролем: в обычном single-shot длину окна задаёт движок (обрезает
+    // ребёнка, который читает медленно) — растянуть её из JS нельзя. Слушаем до
+    // LISTEN_MS; если уже что-то услышали и наступила тишина QUIET_MS — заканчиваем
+    // раньше, чтобы не тормозить.
+    const result = await new Promise((resolve) => {
+      let matches = [], lastHeard = 0, done = false, handle = null;
+      const started = Date.now();
+      const finish = (err) => {
+        if (done) return; done = true;
+        try { if (handle && handle.remove) handle.remove(); } catch (e) {}
+        try { SR.removeAllListeners(); } catch (e) {}
+        try { const p = SR.stop(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+        resolve({ matches, err });
+      };
+      const tick = () => {
+        if (done) return;
+        const t = Date.now();
+        if (t - started >= LISTEN_MS) return finish("timeout");           // дослушали до максимума
+        if (matches.length && t - lastHeard >= QUIET_MS) return finish(null);  // прочитал и замолчал
+        setTimeout(tick, 200);
+      };
+      (async () => {
+        try {
+          handle = await SR.addListener("partialResults", (data) => {
+            const m = (data && data.matches) || [];
+            if (m.length && (m[0] || "").trim()) { matches = m; lastHeard = Date.now(); }
+          });
+        } catch (e) {}
+        try { await SR.start({ language: "ru-RU", maxResults: 5, partialResults: true, popup: false }); }
+        catch (e) { /* в partial-режиме start резолвится сразу; сбой закроет страховка ниже */ }
+        setTimeout(tick, 200);
+      })();
+      setTimeout(() => finish("safety"), LISTEN_MS + 1500);   // абсолютная страховка от зависания
+    });
     btn.classList.remove("recording");
-    if (!matches.length) toast(errText ? "Не расслышал: " + errText : "Не расслышал — скажи чётче");
-    return { matches, spoke: matches.length > 0, recognized: true, error: errText };
+    const matches = result.matches;
+    if (!matches.length) toast(result.err && result.err !== "timeout" ? "Не расслышал: " + result.err : "Не расслышал — скажи чётче");
+    return { matches, spoke: matches.length > 0, recognized: true, error: result.err };
   }
   return new Promise(async (resolve) => {   // dev-браузер + сервер Whisper
     const stream = await getStream();
