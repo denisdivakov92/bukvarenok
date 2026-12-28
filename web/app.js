@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.29";
+const VERSION = "0.30";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -472,31 +472,28 @@ async function renderLetter(it) {
   card.appendChild(el("div", "emoji", it.image || ""));
   card.appendChild(el("div", null, it.letter));
   stageEl.appendChild(card);
-  let demo, expect, prompt;
+  let hint, expect;
   if (vowel) {
-    // Гласную ПОЁМ звуком (её можно тянуть), затем слово-пример.
+    // Гласная: ребёнок читает (поёт) её САМ. 🔊 — подсказка (звук + слово-пример).
     expect = it.say;
-    demo = async () => {
+    hint = async () => {
+      if (it.hint) await speak(it.hint);
       await play(ttsURL(it.say));
       if (it.example) { await speak("Как в слове:"); await play(ttsURL(it.example)); }
     };
     if (it.example) stageEl.appendChild(el("div", "example-cap", "как в слове « " + it.example + " »"));
-    prompt = "Повтори за мной!";
   } else {
-    // Согласную НЕ повторяем буквой/слогом — ребёнок повторяет СЛОВО (просьба Дениса).
+    // Согласная: ребёнок читает СЛОВО сам. 🔊 — подсказка.
     const word = it.repeat || it.example || it.say;
     expect = word;
-    demo = async () => { await speak("Как в слове:"); await play(ttsURL(word)); };
-    stageEl.appendChild(el("div", "example-cap", "повтори слово: « " + word + " »"));
-    prompt = "Повтори слово:";
+    hint = async () => { if (it.hint) await speak(it.hint); await speak("Как в слове:"); await play(ttsURL(word)); };
+    stageEl.appendChild(el("div", "example-cap", "прочитай слово: « " + word + " »"));
   }
-  card.onclick = demo;
-  stageEl.appendChild(actionsRow({ onHear: demo, onNext: nextItem, expect }));
-  currentRepeat = demo;
-  if (it.hint) await speak(it.hint);
-  await demo();
-  await speak(prompt);
-  // Микрофон НЕ включаем сам — ребёнок нажимает 🎤, когда готов повторить.
+  card.onclick = hint;
+  stageEl.appendChild(actionsRow({ onHear: hint, onNext: nextItem, expect }));
+  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  // Сава НЕ проговаривает букву/слово заранее — ребёнок читает сам, 🔊 если застрял (просьба Дениса).
+  await speak("Прочитай сам, потом нажми микрофончик.");
 }
 
 /* Доп. слово на изучаемую букву: показываем картинку, ребёнок повторяет СЛОВО. */
@@ -504,14 +501,14 @@ async function renderWordRepeat(it) {
   clear();
   const card = el("div", "letter-card word-card");
   card.appendChild(el("div", "emoji", it.image || "🔤"));
-  const say = () => play(ttsURL(it.say));
+  const say = () => play(ttsURL(it.say));   // 🔊 — подсказка, если застрял
   card.onclick = say;
   stageEl.appendChild(card);
-  stageEl.appendChild(el("div", "example-cap", "повтори слово: « " + it.say + " »"));
+  stageEl.appendChild(el("div", "example-cap", "прочитай слово: « " + it.say + " »"));
   stageEl.appendChild(actionsRow({ onHear: say, onNext: nextItem, expect: it.repeat || it.say }));
-  currentRepeat = say;
-  await speak("Повтори слово:");
-  await say();
+  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  // Ребёнок читает слово сам, Сава не проговаривает заранее (просьба Дениса).
+  await speak("Прочитай сам, потом нажми микрофончик.");
 }
 
 /* Хитрые знаки Ь/Ъ — не звучат. Показываем, объясняем, кнопка ✅ — дальше. */
@@ -539,15 +536,16 @@ async function renderSyllable(it) {
   const g2 = el("div", "glyph v", it.letters[1]);
   m.appendChild(g1); m.appendChild(el("div", "arrow", "➡")); m.appendChild(g2);
   stageEl.appendChild(m);
-  const playMerge = async () => {                   // натуральный слог (без «скрипа» изолированного согласного)
+  const playMerge = async () => {                   // 🔊 — подсказка: натуральный слог (без «скрипа»)
     m.classList.add("merged");
     await play(ttsURL(it.say));
     await new Promise((r) => setTimeout(r, 450)); await play(ttsURL(it.say));
     setTimeout(() => m.classList.remove("merged"), 100);
   };
   stageEl.appendChild(actionsRow({ onHear: playMerge, onNext: nextItem, expect: it.say }));
-  currentRepeat = playMerge;
-  await speak("Слушай и повторяй."); await playMerge();
+  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  // Ребёнок читает слог сам, Сава не проговаривает заранее (просьба Дениса).
+  await speak("Прочитай сам, потом нажми микрофончик.");
 }
 
 async function renderWord(it) {
