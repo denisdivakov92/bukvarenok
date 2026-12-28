@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.30";
+const VERSION = "0.31";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -93,18 +93,14 @@ function warmUpMic() {
   })();
   return micWarming;
 }
-/* Полностью отпустить движок распознавания: stop + снять слушателей. Android
-   SpeechRecognizer держит одну сессию и освобождается медленно — если её не
-   закрыть, микрофон остаётся «включённым» и следующий тап/урок ловит занятый
-   движок («перестаёт работать»). Зовём после КАЖДОГО слушания и между уроками. */
-async function srStop(SR) {
-  try { await SR.stop(); } catch (e) {}
-  try { await SR.removeAllListeners(); } catch (e) {}
-}
-/* Снять микрофон при уходе с задания/в меню — чтобы он не остался «гореть». */
+/* Снять микрофон при уходе с задания/в меню. ВАЖНО: fire-and-forget, НИКОГДА не
+   ждём (нет await): на Android плагин-метод stop() не резолвит промис, если в
+   этот момент не слушали — поэтому await stop() в активном пути распознавания
+   «вешал» 🎤 навсегда выключенным (регрессия v0.29). Здесь только гасим возможную
+   зависшую сессию между заданиями, не блокируя интерфейс. */
 function cancelMic() {
   const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
-  if (SR) { try { SR.stop(); } catch (e) {} try { SR.removeAllListeners(); } catch (e) {} }
+  if (SR) { try { const p = SR.stop(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 }
 /* Настоящее распознавание речи (системный движок Android через плагин).
    Стандартный режим одиночной фразы (partialResults:false): start() вернёт
@@ -115,7 +111,6 @@ async function recognizeSpeech(btn) {
   if (SR) {
     try { player.pause(); } catch (e) {}                 // не слушать хвост TTS
     if (micWarming) { try { await micWarming; } catch (e) {} }   // не стартовать поверх прогрева
-    await srStop(SR);                                     // снять любую зависшую прошлую сессию
     await new Promise((r) => setTimeout(r, 250));         // дать аудио отпустить микрофон
     if (!(await ensureMicPermission(SR))) {
       toast("Нет доступа к микрофону — разреши в настройках");
@@ -135,9 +130,8 @@ async function recognizeSpeech(btn) {
           SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
           new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
         ]);
-        if (res === TIMEOUT) { res = null; err = "timeout"; }
+        if (res === TIMEOUT) { res = null; err = "timeout"; try { const p = SR.stop(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
       } catch (e) { err = (e && (e.message || e.errorMessage || e)) + ""; }
-      finally { await srStop(SR); }                        // ВСЕГДА отпускаем движок — иначе он «залипает»
       return { matches: (res && res.matches) || [], err };
     };
     let { matches, err: errText } = await listenOnce();
