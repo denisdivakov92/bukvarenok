@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.31";
+const VERSION = "0.32";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -485,9 +485,9 @@ async function renderLetter(it) {
   }
   card.onclick = hint;
   stageEl.appendChild(actionsRow({ onHear: hint, onNext: nextItem, expect }));
-  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
   // Сава НЕ проговаривает букву/слово заранее — ребёнок читает сам, 🔊 если застрял (просьба Дениса).
-  await speak("Прочитай сам, потом нажми микрофончик.");
+  await speak("Нажми микрофончик и читай.");
 }
 
 /* Доп. слово на изучаемую букву: показываем картинку, ребёнок повторяет СЛОВО. */
@@ -500,9 +500,9 @@ async function renderWordRepeat(it) {
   stageEl.appendChild(card);
   stageEl.appendChild(el("div", "example-cap", "прочитай слово: « " + it.say + " »"));
   stageEl.appendChild(actionsRow({ onHear: say, onNext: nextItem, expect: it.repeat || it.say }));
-  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
   // Ребёнок читает слово сам, Сава не проговаривает заранее (просьба Дениса).
-  await speak("Прочитай сам, потом нажми микрофончик.");
+  await speak("Нажми микрофончик и читай.");
 }
 
 /* Хитрые знаки Ь/Ъ — не звучат. Показываем, объясняем, кнопка ✅ — дальше. */
@@ -537,9 +537,9 @@ async function renderSyllable(it) {
     setTimeout(() => m.classList.remove("merged"), 100);
   };
   stageEl.appendChild(actionsRow({ onHear: playMerge, onNext: nextItem, expect: it.say }));
-  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
   // Ребёнок читает слог сам, Сава не проговаривает заранее (просьба Дениса).
-  await speak("Прочитай сам, потом нажми микрофончик.");
+  await speak("Нажми микрофончик и читай.");
 }
 
 async function renderWord(it) {
@@ -550,9 +550,9 @@ async function renderWord(it) {
   stageEl.appendChild(w);
   const playWord = async () => { for (const s of it.syllables) await play(ttsURL(s)); await play(ttsURL(it.say)); };  // 🔊 — подсказка, если застрял
   stageEl.appendChild(actionsRow({ onHear: playWord, expect: it.say, onNext: async () => { if (it.praise) await speak(it.praise); nextItem(); } }));
-  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
   // Сава НЕ читает слово за ребёнка — ребёнок читает сам и жмёт 🎤 (просьба Дениса).
-  await speak("Прочитай сам, потом нажми микрофончик.");
+  await speak("Нажми микрофончик и читай.");
 }
 
 /* -------- Стадия 2: беглость по Узоровой (слоги чертами + ударение) -------- */
@@ -575,9 +575,9 @@ function renderFluency(it) {
   const sylls = words.reduce((a, wd) => a.concat(wd.syll), []);
   const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };  // 🔊 — подсказка, если застрял
   stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
-  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
   // Ребёнок читает сам, Сава не проговаривает слово заранее (просьба Дениса).
-  (async () => { await speak("Прочитай сам, потом нажми микрофончик."); })();
+  (async () => { await speak("Нажми микрофончик и читай."); })();
 }
 
 /* -------- Раздел 4: «Читаю сам» — Сава НЕ проговаривает, ребёнок читает сам -------- */
@@ -604,8 +604,8 @@ function renderRead(it) {
   // 🔊 остаётся как подсказка «если застрял», но САМ звук НЕ играем.
   const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };
   stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
-  currentRepeat = () => speak("Прочитай сам!");
-  (async () => { await speak("Прочитай сам, потом нажми микрофончик."); })();
+  currentRepeat = () => speak("Нажми микрофончик и читай.");
+  (async () => { await speak("Нажми микрофончик и читай."); })();
 }
 
 /* -------- Мини-игры -------- */
