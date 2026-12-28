@@ -21,7 +21,7 @@ let currentRepeat = null;   // что повторяет кнопка 🔁 (бу
 const PRAISE = ["Молодец!", "Здорово!", "Умница!", "Супер!", "Отлично получилось!",
   "Вот это да!", "Ты справился!", "Как хорошо!", "Браво!", "Ура!"];
 const VOWELS = "аоуыиэяёюеАОУЫИЭЯЁЮЕ";
-const VERSION = "0.28";
+const VERSION = "0.29";
 
 /* ---------------------------- Профили игроков + сохранение ---- */
 const PROFILES_KEY = "bukvarenok_profiles";
@@ -93,6 +93,19 @@ function warmUpMic() {
   })();
   return micWarming;
 }
+/* Полностью отпустить движок распознавания: stop + снять слушателей. Android
+   SpeechRecognizer держит одну сессию и освобождается медленно — если её не
+   закрыть, микрофон остаётся «включённым» и следующий тап/урок ловит занятый
+   движок («перестаёт работать»). Зовём после КАЖДОГО слушания и между уроками. */
+async function srStop(SR) {
+  try { await SR.stop(); } catch (e) {}
+  try { await SR.removeAllListeners(); } catch (e) {}
+}
+/* Снять микрофон при уходе с задания/в меню — чтобы он не остался «гореть». */
+function cancelMic() {
+  const SR = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
+  if (SR) { try { SR.stop(); } catch (e) {} try { SR.removeAllListeners(); } catch (e) {} }
+}
 /* Настоящее распознавание речи (системный движок Android через плагин).
    Стандартный режим одиночной фразы (partialResults:false): start() вернёт
    финальный результат ЛИБО бросит текст ошибки — так мы и слышим слово, и
@@ -102,6 +115,7 @@ async function recognizeSpeech(btn) {
   if (SR) {
     try { player.pause(); } catch (e) {}                 // не слушать хвост TTS
     if (micWarming) { try { await micWarming; } catch (e) {} }   // не стартовать поверх прогрева
+    await srStop(SR);                                     // снять любую зависшую прошлую сессию
     await new Promise((r) => setTimeout(r, 250));         // дать аудио отпустить микрофон
     if (!(await ensureMicPermission(SR))) {
       toast("Нет доступа к микрофону — разреши в настройках");
@@ -121,8 +135,9 @@ async function recognizeSpeech(btn) {
           SR.start({ language: "ru-RU", maxResults: 5, partialResults: false, popup: false }),
           new Promise((r) => setTimeout(() => r(TIMEOUT), 8000)),   // страховка от зависания
         ]);
-        if (res === TIMEOUT) { res = null; err = "timeout"; try { await SR.stop(); } catch (e) {} }
+        if (res === TIMEOUT) { res = null; err = "timeout"; }
       } catch (e) { err = (e && (e.message || e.errorMessage || e)) + ""; }
+      finally { await srStop(SR); }                        // ВСЕГДА отпускаем движок — иначе он «залипает»
       return { matches: (res && res.matches) || [], err };
     };
     let { matches, err: errText } = await listenOnce();
@@ -336,6 +351,7 @@ function currentLevel() { return 99; }   // все разделы всегда �
 /* ------------------------------------------------- Главное меню ---- */
 // Главное меню — 3 карточки-раздела.
 function home() {
+  cancelMic();
   LESSON = null; currentRepeat = null;
   hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.add("hidden"); setProgressBar();
   starCountEl.textContent = PROGRESS.stars;
@@ -367,6 +383,7 @@ function home() {
 }
 // Экран раздела — список его уроков с замками; 🏠 — назад в меню.
 function sectionScreen(ch) {
+  cancelMic();
   LESSON = null; currentRepeat = null;
   hud.classList.remove("hidden"); repeatBtn.classList.add("hidden"); homeBtn.classList.remove("hidden"); setProgressBar();
   clear();
@@ -402,6 +419,7 @@ async function runIntroThenItem() {
 }
 function nextItem() { itemIndex += 1; if (itemIndex >= LESSON.items.length) lessonComplete(); else renderItem(); }
 function renderItem() {
+  cancelMic();                                  // новое задание — микрофон должен быть выключен
   const it = LESSON.items[itemIndex];
   if (it.kind === "word") return renderWordRepeat(it);   // доп. слово на букву (согласные)
   if (it.kind === "info") return renderInfo(it);         // ь / ъ — не звучат
@@ -538,10 +556,11 @@ async function renderWord(it) {
   const w = el("div", "word");
   it.syllables.forEach((s) => w.appendChild(el("div", "syl", s)));
   stageEl.appendChild(w);
-  const playWord = async () => { for (const s of it.syllables) await play(ttsURL(s)); await play(ttsURL(it.say)); };
+  const playWord = async () => { for (const s of it.syllables) await play(ttsURL(s)); await play(ttsURL(it.say)); };  // 🔊 — подсказка, если застрял
   stageEl.appendChild(actionsRow({ onHear: playWord, expect: it.say, onNext: async () => { if (it.praise) await speak(it.praise); nextItem(); } }));
-  currentRepeat = playWord;
-  await speak("Прочитай по слогам."); await playWord();
+  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  // Сава НЕ читает слово за ребёнка — ребёнок читает сам и жмёт 🎤 (просьба Дениса).
+  await speak("Прочитай сам, потом нажми микрофончик.");
 }
 
 /* -------- Стадия 2: беглость по Узоровой (слоги чертами + ударение) -------- */
@@ -562,10 +581,11 @@ function renderFluency(it) {
   });
   stageEl.appendChild(line);
   const sylls = words.reduce((a, wd) => a.concat(wd.syll), []);
-  const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };
+  const playFlu = async () => { for (const s of sylls) await play(ttsURL(s)); await play(ttsURL(it.say)); };  // 🔊 — подсказка, если застрял
   stageEl.appendChild(actionsRow({ onHear: playFlu, onNext: nextItem, expect: it.say }));
-  currentRepeat = playFlu;
-  (async () => { await speak("Прочитай по слогам."); await playFlu(); })();
+  currentRepeat = () => speak("Прочитай сам, потом нажми микрофончик.");
+  // Ребёнок читает сам, Сава не проговаривает слово заранее (просьба Дениса).
+  (async () => { await speak("Прочитай сам, потом нажми микрофончик."); })();
 }
 
 /* -------- Раздел 4: «Читаю сам» — Сава НЕ проговаривает, ребёнок читает сам -------- */
